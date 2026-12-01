@@ -97,6 +97,20 @@ public final class FileDisplayConnectionRecordStore: DisplayConnectionRecordStor
     }
   }
 
+  public static func liteRecordURL(
+    environment: [String: String] = ProcessInfo.processInfo.environment,
+    supportRoot: URL? = nil
+  ) -> URL {
+    if let home = environment["DISPLAYDJ_LITE_HOME"], !home.isEmpty {
+      return URL(fileURLWithPath: (home as NSString).expandingTildeInPath, isDirectory: true)
+        .appendingPathComponent("disconnected-displays.json")
+    }
+    let fileManager = FileManager.default
+    let base = supportRoot ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+    return (base ?? fileManager.temporaryDirectory)
+      .appendingPathComponent("DisplayDJLite/disconnected-displays.json")
+  }
+
   public func loadRecords() throws -> [DisplayConnectionRecord] {
     guard fileManager.fileExists(atPath: fileURL.path) else { return [] }
     do {

@@ -51,6 +51,10 @@ enum DisplayConnectionNoticePresenter {
       )
     }
 
+    if coded.details["reason"] == "lite-recovery-cleanup" {
+      return DisplayConnectionNotice(id: targetKey, summary: "「\(displayName)」已恢复显示",
+        suggestion: "Lite 恢复记录暂未清理，请重试恢复。", technicalDetail: detail)
+    }
     if coded.details["reason"] == "superseded-recovery" {
       return DisplayConnectionNotice(id: targetKey, summary: "这条恢复请求已过期",
         suggestion: "请回到发起最新操作的应用恢复屏幕。原记录已保留。", technicalDetail: detail)

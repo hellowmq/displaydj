@@ -83,7 +83,9 @@ enum DisplayConnectionRunner {
     json: Bool
   ) async throws {
     let selector = try DisplayCLISelector.parse(displayID)
-    let controller = try DisplayConnectionController.live()
+    let controller = try DisplayConnectionController.live(
+      liteRecoveryStore: FileDisplayConnectionRecordStore(fileURL: FileDisplayConnectionRecordStore.liteRecordURL())
+    )
     let outcome = try await controller.setState(state, for: selector)
 
     if json {

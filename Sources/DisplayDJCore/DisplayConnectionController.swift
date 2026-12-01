@@ -114,6 +114,7 @@ public struct DisplayConnectionController: Sendable {
   private let discovery: any DisplayDiscovering
   private let transaction: any DisplayConfigurationTransactionApplying
   private let store: any DisplayConnectionRecordStoring
+  private let liteRecoveryStore: (any DisplayConnectionRecordStoring)?
   private let selectorResolver: DisplaySelectorResolver
   private let safety: DisplayConnectionSafety
   private let ledger: DisplayConnectionIntentLedger
@@ -132,11 +133,13 @@ public struct DisplayConnectionController: Sendable {
     verificationAttempts: Int = 25,
     verificationDelay: Duration = .milliseconds(200),
     coordinator: DisplayConnectionCoordinator? = nil,
-    recoveryOwnerID: UUID? = nil
+    recoveryOwnerID: UUID? = nil,
+    liteRecoveryStore: (any DisplayConnectionRecordStoring)? = nil
   ) {
     self.discovery = discovery
     self.transaction = transaction
     self.store = store
+    self.liteRecoveryStore = liteRecoveryStore
     self.selectorResolver = selectorResolver
     self.safety = safety
     self.ledger = ledger
@@ -151,7 +154,8 @@ public struct DisplayConnectionController: Sendable {
     store: any DisplayConnectionRecordStoring = FileDisplayConnectionRecordStore(),
     disconnectionLifetime: DisplayDisconnectionLifetime = .loginSession,
     verificationAttempts: Int = 25,
-    recoveryOwnerID: UUID? = nil
+    recoveryOwnerID: UUID? = nil,
+    liteRecoveryStore: (any DisplayConnectionRecordStoring)? = nil
   ) throws -> DisplayConnectionController {
     DisplayConnectionController(
       discovery: CoreGraphicsDisplayDiscovery(),
@@ -162,7 +166,8 @@ public struct DisplayConnectionController: Sendable {
       store: store,
       verificationAttempts: verificationAttempts,
       coordinator: .shared,
-      recoveryOwnerID: recoveryOwnerID
+      recoveryOwnerID: recoveryOwnerID,
+      liteRecoveryStore: liteRecoveryStore
     )
   }
 
@@ -244,13 +249,7 @@ public struct DisplayConnectionController: Sendable {
     if let online = try onlineMatch(for: selector, among: displays) {
       // A previous connect can complete after its caller timed out. A retry
       // must clear the saved disconnect intent, not leave a stale record.
-      try forget(runtimeID: online.runtimeID, stableID: online.stableID)
-      return DisplayConnectionOutcome(
-        display: online,
-        requestedState: .connected,
-        observedState: .connected,
-        wasVerified: true
-      )
+      return try finishConnect(online, originalRuntimeID: online.runtimeID)
     }
 
     let runtimeID = try offlineRuntimeID(for: selector)
@@ -267,10 +266,37 @@ public struct DisplayConnectionController: Sendable {
         runtimeID: runtimeID, updatedAt: Date()))
     }
 
-    try forget(runtimeID: runtimeID, stableID: restored.stableID)
+    return try finishConnect(restored, originalRuntimeID: runtimeID)
+  }
 
+  private func finishConnect(
+    _ display: DisplayDescriptor,
+    originalRuntimeID: UInt32
+  ) throws -> DisplayConnectionOutcome {
+    // Keep the primary recovery entry until Lite cleanup succeeds, so a retry can
+    // finish the bookkeeping even if the display is already online.
+    if let liteRecoveryStore, let stableID = display.stableID.flatMap(DisplayStableSelector.normalizeDescriptorID) {
+      do {
+        let records = try liteRecoveryStore.loadRecords()
+        let remaining = records.filter {
+          $0.stableID.flatMap(DisplayStableSelector.normalizeDescriptorID) != stableID
+        }
+        if remaining != records {
+          try liteRecoveryStore.saveRecords(remaining)
+        }
+      } catch {
+        throw DisplayDJError(
+          code: .internalFailure,
+          message: "The display is online, but its Lite recovery record could not be cleared. Retry reconnecting.",
+          operation: .restore,
+          details: ["reason": "lite-recovery-cleanup"]
+        )
+      }
+    }
+
+    try forget(runtimeID: originalRuntimeID, stableID: display.stableID)
     return DisplayConnectionOutcome(
-      display: restored,
+      display: display,
       requestedState: .connected,
       observedState: .connected,
       wasVerified: true

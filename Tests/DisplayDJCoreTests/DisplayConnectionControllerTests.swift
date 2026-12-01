@@ -136,7 +136,8 @@ private func makeController(
   displays: [DisplayDescriptor],
   store: any DisplayConnectionRecordStoring = NoOpDisplayConnectionRecordStore(),
   mutatesWorld: Bool = true,
-  thrownError: DisplayDJError? = nil
+  thrownError: DisplayDJError? = nil,
+  liteRecoveryStore: (any DisplayConnectionRecordStoring)? = nil
 ) -> DisplayConnectionController {
   DisplayConnectionController(
     discovery: WorldDiscovery(world: world, descriptors: displays),
@@ -148,7 +149,8 @@ private func makeController(
     store: store,
     ledger: DisplayConnectionIntentLedger(),
     verificationAttempts: 3,
-    verificationDelay: .zero
+    verificationDelay: .zero,
+    liteRecoveryStore: liteRecoveryStore
   )
 }
 
@@ -447,6 +449,84 @@ func alreadyOnlineConnectClearsRecord() async throws {
   #expect(outcome.wasVerified)
   #expect(world.calls.isEmpty)
   #expect(try store.loadRecords().isEmpty)
+}
+
+@Test("Verified reconnect clears only matching Lite recovery records")
+func reconnectClearsMatchingLiteRecords() async throws {
+  let display = makeDisplay(runtimeID: 7, stableID: "uuid:906a07ae-103c-4a08-a0d9-474c4171eb81")
+  let record = DisplayConnectionRecord(runtimeID: 7, stableID: display.stableID, name: "Target")
+  let matching = DisplayConnectionRecord(runtimeID: 9, stableID: display.stableID?.uppercased(), name: "Target")
+  let unrelated = DisplayConnectionRecord(runtimeID: 7, stableID: "uuid:other", name: "Other")
+  let unknown = DisplayConnectionRecord(runtimeID: 7, stableID: nil, name: "Unknown")
+  let world = ConnectionWorld(online: [])
+  let full = InMemoryDisplayConnectionRecordStore(records: [record])
+  let lite = InMemoryDisplayConnectionRecordStore(records: [matching, unrelated, unknown])
+  let controller = makeController(world: world, displays: [display], store: full, liteRecoveryStore: lite)
+
+  let outcome = try await controller.setState(.connected, for: .runtimeID(7))
+
+  #expect(outcome.wasVerified)
+  #expect(try full.loadRecords().isEmpty)
+  #expect(try lite.loadRecords() == [unrelated, unknown])
+  #expect(world.calls.count == 1)
+}
+
+@Test("A late reconnect preserves recovery records until an already-online retry")
+func retryAfterLateReconnectClearsLiteRecord() async throws {
+  let display = makeDisplay(runtimeID: 7, stableID: "uuid:first")
+  let record = DisplayConnectionRecord(runtimeID: 7, stableID: display.stableID, name: "Target")
+  let world = ConnectionWorld(online: [])
+  let full = InMemoryDisplayConnectionRecordStore(records: [record])
+  let lite = InMemoryDisplayConnectionRecordStore(records: [record])
+  let controller = DisplayConnectionController(
+    discovery: DelayedWorldDiscovery(world: world, descriptor: display, delay: DelayedVisibility(1)),
+    transaction: WorldTransaction(world: world), store: full, ledger: DisplayConnectionIntentLedger(),
+    verificationAttempts: 1, verificationDelay: .zero, liteRecoveryStore: lite
+  )
+
+  let error = await displayError {
+    try await controller.setState(.connected, for: .stableID("uuid:first"))
+  }
+  #expect(error?.code == .verificationFailed)
+  #expect(try full.loadRecords() == [record])
+  #expect(try lite.loadRecords() == [record])
+
+  let outcome = try await controller.setState(.connected, for: .stableID("uuid:first"))
+
+  #expect(outcome.wasVerified)
+  #expect(world.calls.count == 1)
+  #expect(try full.loadRecords().isEmpty)
+  #expect(try lite.loadRecords().isEmpty)
+}
+
+@Test("Unreadable Lite recovery data preserves the Full retry after the display is online")
+func liteCleanupReadFailureKeepsRetry() async throws {
+  let display = makeDisplay(runtimeID: 7, stableID: "uuid:first")
+  let record = DisplayConnectionRecord(runtimeID: 7, stableID: display.stableID, name: "Target")
+  let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: file) }
+  let damaged = Data("invalid JSON".utf8)
+  try damaged.write(to: file)
+  let world = ConnectionWorld(online: [])
+  let full = InMemoryDisplayConnectionRecordStore(records: [record])
+  let lite = FileDisplayConnectionRecordStore(fileURL: file)
+  let controller = makeController(world: world, displays: [display], store: full, liteRecoveryStore: lite)
+
+  let error = await displayError {
+    try await controller.setState(.connected, for: .stableID("uuid:first"))
+  }
+
+  #expect(error?.details["reason"] == "lite-recovery-cleanup")
+  #expect(world.isOnline(7))
+  #expect(try full.loadRecords() == [record])
+  #expect(try Data(contentsOf: file) == damaged)
+
+  try lite.saveRecords([record])
+  let outcome = try await controller.setState(.connected, for: .stableID("uuid:first"))
+  #expect(outcome.wasVerified)
+  #expect(world.calls.count == 1)
+  #expect(try full.loadRecords().isEmpty)
+  #expect(try lite.loadRecords().isEmpty)
 }
 
 @Test("An offline stable ID without a saved record is a lookup failure")

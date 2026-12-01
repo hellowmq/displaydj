@@ -157,7 +157,10 @@ final class DisplayBarController: NSObject, ObservableObject {
   /// How a connection controller is built. Replaced by tests; the production
   /// path resolves the private entry point and throws when it is absent.
   var connectionControllerFactory: () throws -> DisplayConnectionController = {
-    try DisplayConnectionController.live(verificationAttempts: 75)
+    try DisplayConnectionController.live(
+      verificationAttempts: 75,
+      liteRecoveryStore: FileDisplayConnectionRecordStore(fileURL: FileDisplayConnectionRecordStore.liteRecordURL())
+    )
   }
 
   /// Where disconnect records live. Shared with the CLI, so a display

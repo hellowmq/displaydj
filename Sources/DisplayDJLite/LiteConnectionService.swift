@@ -5,18 +5,12 @@ import DisplayDJCore
 import Foundation
 
 enum LiteIdentity {
-  static let version = "0.3.0"
+  static let version = "0.3.1"
   static let bundleID = "io.github.hellowmq.displaydj.lite"
 
   static func recordURL(environment: [String: String] = ProcessInfo.processInfo.environment,
                         supportRoot: URL? = nil) -> URL {
-    if let home = environment["DISPLAYDJ_LITE_HOME"], !home.isEmpty {
-      return URL(fileURLWithPath: (home as NSString).expandingTildeInPath, isDirectory: true)
-        .appendingPathComponent("disconnected-displays.json")
-    }
-    let base = supportRoot ?? FileManager.default.urls(for: .applicationSupportDirectory,
-                                                     in: .userDomainMask).first!
-    return base.appendingPathComponent("DisplayDJLite/disconnected-displays.json")
+    FileDisplayConnectionRecordStore.liteRecordURL(environment: environment, supportRoot: supportRoot)
   }
 
   static func stableID(_ value: String?) -> String? {
