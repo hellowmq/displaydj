@@ -56,8 +56,8 @@ final class LiteModel: ObservableObject {
   var canChangeConnection: Bool { hasFreshTopology && !isBusy }
   var needsLifecycleRetry: Bool { !hasFreshTopology || brightness?.hasReadFailures == true }
   var isBusy: Bool { isRefreshing || busyID != nil || isRestoringBeforeQuit || brightness?.isWorking == true }
-  /// Visual disabled state for unrelated controls while dragging a slider.
-  /// Keeps runtime safety guards (`isBusy` / `canQuit`) intact without strobing buttons.
+  /// Visual disabled state excluding brightness reads and writes so toolbar and row actions do not strobe.
+  /// Runtime safety guards (`isBusy` / `canQuit`) still block unsafe transitions.
   var isStructurallyBusy: Bool { isRefreshing || busyID != nil || isRestoringBeforeQuit }
   var canQuit: Bool { !isBusy }
 

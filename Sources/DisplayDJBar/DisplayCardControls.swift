@@ -25,8 +25,6 @@ struct BrightnessReadout: View {
 
   var body: some View {
     ZStack(alignment: .trailing) {
-      // Reserves the exact width of "100%" using current system font metrics to prevent
-      // header jitter and wrapping across 0...100.
       prototypeRow
         .hidden()
         .accessibilityHidden(true)

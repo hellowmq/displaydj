@@ -1,9 +1,9 @@
 import CoreGraphics
 
-/// Shared geometry for the 70% A + 30% E precision hard-candy brightness fader.
+/// Shared geometry for the precision hard-candy brightness fader.
 ///
 /// Keeping the channel, cap, endpoint inset, tick marks, and pointer-to-value math in one pure
-/// type guarantees that DisplayDJ Full (SwiftUI) and DisplayDJ Lite (AppKit) share identical
+/// type guarantees DisplayDJ Full (SwiftUI) and DisplayDJ Lite (AppKit) share identical
 /// coordinates and feel while keeping product logic strictly separated.
 public enum BrightnessFaderGeometry {
   public struct TickMark: Equatable, Sendable {
@@ -49,7 +49,6 @@ public enum BrightnessFaderGeometry {
   public static let indicatorHeight: CGFloat = 11
 
   /// Distance from each horizontal edge to the cap center at 0% and 100%.
-  /// Leaves 3pt of breathing room outside the 18pt cap inside the channel at both ends.
   public static let endpointInset: CGFloat = 12
 
   /// Height of the keyboard focus ring drawn around the channel.

@@ -440,7 +440,6 @@ struct DisplayBrightnessAccessTests {
       controller.refreshTimer = nil
     }
 
-    // 1st pass (non-poll) + 2nd pass (poll) establish confirmed failure on external display.
     await controller.scanAndRefresh()
     #expect(externalReads == 1)
     #expect(controller.failure(for: externalID) == nil)
@@ -452,7 +451,6 @@ struct DisplayBrightnessAccessTests {
     let confirmedFailure = try #require(controller.failure(for: externalID))
     #expect(confirmedFailure.offersSoftwareDimming)
 
-    // 3rd and 4th silent polls keep updating built-in but skip the unreadable external display.
     backend.value = 0.55
     controller.isPollingRead = true
     await controller.refreshAllDisplays()
@@ -467,11 +465,9 @@ struct DisplayBrightnessAccessTests {
     #expect(externalReads == 2)
     #expect(controller.brightnessByID[internalID] == 70)
 
-    // Explicit retry button still probes the external display.
     await controller.recover(from: confirmedFailure)
     #expect(externalReads == 3)
 
-    // Wake / topology change clears failure state and allows probing again.
     externalShouldFail = false
     controller.invalidateBrightnessAfterWake()
     await controller.scanAndRefresh()

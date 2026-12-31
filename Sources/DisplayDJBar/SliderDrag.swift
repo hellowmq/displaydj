@@ -39,7 +39,6 @@ enum SliderDrag {
     let published: Int
   }
 
-  /// Resolves one movement within a drag using the shared fader travel and optional cap grab offset.
   static func track(
     atX locationX: CGFloat,
     width: CGFloat,
@@ -50,8 +49,6 @@ enum SliderDrag {
     return Tracked(value: Double(published), published: published)
   }
 
-  /// Converts a horizontal pointer position into a brightness percentage using the shared
-  /// `BrightnessFaderGeometry` endpoint inset and optional grab offset.
   static func value(
     atX locationX: CGFloat,
     width: CGFloat,

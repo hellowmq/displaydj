@@ -2,7 +2,7 @@ import AppKit
 import DisplayDJUI
 import SwiftUI
 
-/// AppKit input and accessibility, styled as the shared 70% A + 30% E precision fader.
+/// AppKit input and accessibility, styled as the precision hard-candy brightness fader.
 struct LiteBrightnessSlider: NSViewRepresentable {
   @Binding var value: Double
   @Binding var dragging: Bool
@@ -285,7 +285,6 @@ private final class LiteBrightnessSliderCell: NSSliderCell {
     palette.channelFill.setFill()
     channelPath.fill()
 
-    // Clip wake and ticks cleanly inside the recessed channel.
     NSGraphicsContext.saveGraphicsState()
     NSBezierPath(roundedRect: channel, xRadius: radius, yRadius: radius).addClip()
 
@@ -354,19 +353,17 @@ private final class LiteBrightnessSliderCell: NSSliderCell {
     let radius = BrightnessFaderGeometry.capCornerRadius
     let capPath = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
 
-    // Cap body with soft cast shadow downward regardless of coordinate flip.
     NSGraphicsContext.saveGraphicsState()
     let shadow = NSShadow()
     let shadowAlpha = slider.trackingBrightness ? palette.dragShadowAlpha : palette.restShadowAlpha
     shadow.shadowColor = NSColor.black.withAlphaComponent(shadowAlpha * enabledAlpha)
-    shadow.shadowOffset = NSSize(width: 0, height: slider.isFlipped ? 1 : -1)
+    shadow.shadowOffset = NSSize(width: 0, height: -1)
     shadow.shadowBlurRadius = slider.trackingBrightness ? 3 : 2
     shadow.set()
     palette.capBody.withAlphaComponent(enabledAlpha).setFill()
     capPath.fill()
     NSGraphicsContext.restoreGraphicsState()
 
-    // Inner concave dish, pixel-aligned top specular lip, and border clipped inside the cap.
     NSGraphicsContext.saveGraphicsState()
     capPath.addClip()
 
@@ -391,7 +388,6 @@ private final class LiteBrightnessSliderCell: NSSliderCell {
       NSGraphicsContext.restoreGraphicsState()
     }
 
-    // 1 physical pixel inner specular highlight inset 1pt inside the outer border.
     let innerRect = rect.insetBy(dx: 1, dy: 1)
     let innerRadius = max(0, radius - 1)
     let innerPath = NSBezierPath(roundedRect: innerRect, xRadius: innerRadius, yRadius: innerRadius)

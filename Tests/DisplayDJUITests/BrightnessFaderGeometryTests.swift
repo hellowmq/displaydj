@@ -43,7 +43,6 @@ struct BrightnessFaderGeometryTests {
       inWidth: width
     )
     #expect(insideGrab == 6)
-    // Keeping the pointer at the exact grab spot produces zero jump.
     #expect(
       BrightnessFaderGeometry.percent(
         atX: capCenter + 6,

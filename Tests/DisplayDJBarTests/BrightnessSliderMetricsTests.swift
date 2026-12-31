@@ -3,7 +3,6 @@ import Testing
 
 @testable import DisplayDJBar
 
-/// Geometry contract for the 70% A + 30% E precision hard-candy brightness fader.
 @Suite("Brightness slider geometry")
 struct BrightnessSliderMetricsTests {
 

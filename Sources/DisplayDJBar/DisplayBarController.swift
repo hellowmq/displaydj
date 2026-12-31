@@ -42,8 +42,6 @@ final class DisplayBarController: NSObject, ObservableObject {
   }
 
   var popover: NSPopover?
-  /// Coordinates multi-display, app-switch, Space-change, and Control Center dismissal
-  /// while the popover is open.
   let popoverDismissal = PopoverDismissalCoordinator()
   /// The wheel monitors, local and global: which of the two sees a wheel over the item is
   /// not decidable from here, and a monitor is removable only through its own token.
@@ -234,8 +232,8 @@ final class DisplayBarController: NSObject, ObservableObject {
     (isReading && !isPollingRead) || isWriting || isChangingConnection || isPreparingBrightnessSync
   }
 
-  /// Visual disabled state for unrelated controls while dragging a slider.
-  /// Excludes rapid `isWriting` transitions (actions still enforce `isLoading`/`isWriting` internally).
+  /// Visual disabled state for controls that should not strobe during brightness writes.
+  /// Action handlers still enforce `isLoading` / `isWriting` internally.
   var isVisuallyBusyForControls: Bool {
     (isReading && !isPollingRead) || isChangingConnection || isRestoringConnections || isPreparingBrightnessSync
   }

@@ -1,12 +1,11 @@
 import DisplayDJUI
 import SwiftUI
 
-/// The 70% A + 30% E precision hard-candy brightness fader.
+/// Precision hard-candy brightness fader rendered with a recessed channel and sculpted cap.
 ///
 /// Because it is a custom layered track plus a `DragGesture` rather than a real `Slider`, it
 /// declares its own accessibility role, value and adjustable action, and accepts keyboard focus
-/// and arrow keys itself. Static channel and tick marks are separated from the moving wake and
-/// cap so dragging never forces surrounding controls to relayout or flicker.
+/// and arrow keys itself.
 struct BrightnessSlider: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.colorScheme) private var colorScheme
@@ -196,7 +195,6 @@ struct BrightnessSlider: View {
     }
   }
 
-  /// The sculpted PBT hard-candy cap, drawn only when there is a position for it to claim.
   @ViewBuilder
   private func faderCap(width: CGFloat, pixel: CGFloat) -> some View {
     if trackState.showsThumb {
@@ -222,7 +220,6 @@ struct BrightnessSlider: View {
           )
           .padding(Metrics.dishInset)
 
-        // 1 physical pixel inner specular highlight inset 1pt inside the outer border.
         let innerCapShape = RoundedRectangle(
           cornerRadius: max(0, Metrics.capCornerRadius - 1),
           style: .continuous
