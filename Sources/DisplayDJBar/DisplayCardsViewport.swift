@@ -51,9 +51,15 @@ extension View {
     background(
       GeometryReader { proxy in
         Color.clear
-          .onAppear { height.wrappedValue = proxy.size.height }
+          .onAppear {
+            if abs(height.wrappedValue - proxy.size.height) > 0.5 {
+              height.wrappedValue = proxy.size.height
+            }
+          }
           .onChange(of: proxy.size.height) { newHeight in
-            height.wrappedValue = newHeight
+            if abs(height.wrappedValue - newHeight) > 0.5 {
+              height.wrappedValue = newHeight
+            }
           }
       }
     )

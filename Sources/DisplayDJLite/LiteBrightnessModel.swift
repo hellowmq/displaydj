@@ -129,21 +129,26 @@ final class LiteBrightnessModel: ObservableObject {
     }
   }
 
-  func set(_ value: Int, for id: String) async {
-    guard (0...100).contains(value), canAdjust(id) else { return }
+  @discardableResult
+  func submit(_ value: Int, for id: String) -> Task<Void, Never>? {
+    guard (0...100).contains(value), canAdjust(id) else { return nil }
     dismissals[id]?.cancel(); dismissals[id] = nil
     intended[id] = value
     feedback[id] = .confirming
     if let index = pending.firstIndex(where: { $0.id == id }) { pending[index].value = value }
     else { pending.append((id, value)) }
-    if let worker { await worker.value; return }
+    if let worker { return worker }
     isWriting = true
     let task = Task<Void, Never> { @MainActor [weak self] in
       guard let self else { return }
       await self.drain()
     }
     worker = task
-    await task.value
+    return task
+  }
+
+  func set(_ value: Int, for id: String) async {
+    if let task = submit(value, for: id) { await task.value }
   }
 
   private func drain() async {
@@ -192,6 +197,20 @@ final class LiteBrightnessModel: ObservableObject {
 
   private static func reason(_ error: Error, reading: Bool) -> String {
     if let refusal = error as? LiteRefusal { return refusal.message }
-    return reading ? "无法读取硬件亮度，请重试；未启用软件调光。" : "未确认本次调节，请重新读取后重试。"
+    if reading, let displayError = error as? DisplayDJError {
+      switch displayError.code {
+      case .transportFailure:
+        return "无法读取硬件亮度（可能受拓展坞、线缆或显示器 DDC/CI 限制）；如需软件调光请改用 DisplayDJ 完整版。"
+      case .unsupported:
+        return "显示器不支持 DDC/CI 硬件亮度；请检查显示器菜单或直连方式，如需软件调光请改用 DisplayDJ 完整版。"
+      case .timeout:
+        return "显示器未及时响应硬件亮度读取，请稍候重试。"
+      case .busy, .conflict:
+        return "显示器硬件通道正忙，请稍候重试。"
+      default:
+        break
+      }
+    }
+    return reading ? "无法读取硬件亮度，请重试；Lite 仅支持硬件亮度调节。" : "未确认本次调节，请重新读取后重试。"
   }
 }

@@ -307,6 +307,7 @@ struct DisplayToolsView: View {
                                             softwareDimmingLogger.info("software dimming restored displayIndex=\(displays.firstIndex(where: { $0.displayUUID == targetUUID }) ?? -1)")
                                             notice = "已恢复系统颜色"
                                         } }
+                                        .disabled(softwareDimmingValue == nil)
                                     }
                                 }
                             }
@@ -411,7 +412,8 @@ struct DisplayToolsView: View {
         .onChange(of: controller.toolsSection) { section in
             if section != .preferences && displays.isEmpty && !busy { perform { try await reload() } }
         }
-        .onChange(of: controller.requestedToolsDisplayID) { id in
+        .onChange(of: controller.requestedToolsDisplayNonce) { _ in
+            let id = controller.requestedToolsDisplayID
             if busy { deferredDisplayID = id; return }
             selectRequestedDisplay(id)
         }
@@ -560,8 +562,11 @@ struct DisplayToolsView: View {
                 version != VibeVersion.current {
                 softwareDimmingHasIncompatibleService = true
                 softwareDimmingReadError = "运行中的服务版本是 \(version)，当前 App 是 \(VibeVersion.current)。请先确认没有未保存的临时显示状态，再运行 display-cli daemon restart。"
+            } else if (error as? VibeError)?.code == .daemonUnavailable {
+                softwareDimmingNeedsService = true
+                softwareDimmingReadError = "软件调光需要本地调光服务；点击「启用软件调光」即可启动，停止服务后自动恢复系统颜色。"
             } else {
-                softwareDimmingNeedsService = (error as? VibeError)?.code == .daemonUnavailable
+                softwareDimmingNeedsService = false
                 softwareDimmingReadError = String(describing: error)
             }
         }
@@ -677,6 +682,8 @@ extension DisplayBarController {
     func showDisplayTools(section: DisplayToolsSection = .display, display: DisplayDescriptor? = nil) {
         toolsSection = section
         requestedToolsDisplayID = display?.stableID ?? selectedStableID
+        requestedToolsDisplayNonce &+= 1
+        popoverDismissal.stop()
         popover?.performClose(nil)
         if toolsWindow == nil {
             let hostingController = NSHostingController(rootView: DisplayToolsView(controller: self))

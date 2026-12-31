@@ -1,7 +1,8 @@
 import AppKit
+import DisplayDJUI
 import SwiftUI
 
-/// AppKit input and accessibility, with Full's 13/22/44pt fader.
+/// AppKit input and accessibility, styled as the precision hard-candy brightness fader.
 struct LiteBrightnessSlider: NSViewRepresentable {
   @Binding var value: Double
   @Binding var dragging: Bool
@@ -19,7 +20,10 @@ struct LiteBrightnessSlider: NSViewRepresentable {
     view.target = context.coordinator
     view.action = #selector(Coordinator.changed(_:))
     view.onTracking = { [weak coordinator = context.coordinator, weak view] active in
-      if active { coordinator?.lastSubmitted = nil }
+      if active {
+        coordinator?.lastSubmitted = nil
+        if let view { coordinator?.parent.value = view.doubleValue }
+      }
       if coordinator?.updatingView == true {
         Task { @MainActor [weak coordinator, weak view] in
           guard view?.trackingBrightness == active else { return }
@@ -35,12 +39,23 @@ struct LiteBrightnessSlider: NSViewRepresentable {
     context.coordinator.updatingView = true
     defer { context.coordinator.updatingView = false }
     context.coordinator.parent = self
-    view.hasReading = hasReading
-    view.isEnabled = enabled && hasReading
-    if !view.trackingBrightness { view.doubleValue = value }
+    let nextEnabled = enabled && hasReading
+    var needsRedraw = false
+    if view.hasReading != hasReading {
+      view.hasReading = hasReading
+      needsRedraw = true
+    }
+    if view.isEnabled != nextEnabled {
+      view.isEnabled = nextEnabled
+      needsRedraw = true
+    }
+    if !view.trackingBrightness && view.doubleValue != value {
+      view.doubleValue = value
+      needsRedraw = true
+    }
     view.setAccessibilityLabel("\(name) 亮度")
     view.setAccessibilityHelp(enabled ? "按左右方向键以 5% 为步进调节" : "亮度未确认或操作进行中")
-    view.needsDisplay = true
+    if needsRedraw { view.needsDisplay = true }
   }
 
   static func dismantleNSView(_ view: LiteNativeBrightnessSlider, coordinator: Coordinator) {
@@ -75,7 +90,9 @@ final class LiteNativeBrightnessSlider: NSSlider {
   var onTracking: ((Bool) -> Void)?
   var onDiscreteStep: (() -> Void)?
   private var trackingOffset: CGFloat = 0
-  override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 44) }
+  override var intrinsicContentSize: NSSize {
+    NSSize(width: NSView.noIntrinsicMetric, height: BrightnessFaderGeometry.hitHeight)
+  }
   override var acceptsFirstResponder: Bool { isEnabled }
 
   override func mouseDown(with event: NSEvent) {
@@ -83,8 +100,11 @@ final class LiteNativeBrightnessSlider: NSSlider {
     cancelTracking()
     window?.makeFirstResponder(self)
     let point = convert(event.locationInWindow, from: nil)
-    let knob = (cell as? NSSliderCell)?.knobRect(flipped: isFlipped) ?? .zero
-    trackingOffset = knob.contains(point) ? point.x - knob.midX : 0
+    trackingOffset = BrightnessFaderGeometry.grabOffset(
+      pointerX: point.x,
+      currentPercent: doubleValue,
+      inWidth: bounds.width
+    )
     trackingBrightness = true
     onTracking?(true)
     track(event)
@@ -127,9 +147,14 @@ final class LiteNativeBrightnessSlider: NSSlider {
   deinit { NotificationCenter.default.removeObserver(self) }
 
   private func track(_ event: NSEvent) {
-    guard trackingBrightness, isEnabled, hasReading, bounds.width > 22 else { return }
-    let x = convert(event.locationInWindow, from: nil).x - trackingOffset
-    doubleValue = min(100, max(0, Double((x - 11) / (bounds.width - 22)) * 100)).rounded()
+    guard trackingBrightness, isEnabled, hasReading,
+          BrightnessFaderGeometry.travel(forWidth: bounds.width) > 0 else { return }
+    let x = convert(event.locationInWindow, from: nil).x
+    doubleValue = BrightnessFaderGeometry.percent(
+      atX: x,
+      grabOffset: trackingOffset,
+      inWidth: bounds.width
+    )
     sendAction(action, to: target)
     needsDisplay = true
   }
@@ -177,6 +202,7 @@ final class LiteNativeBrightnessSlider: NSSlider {
     doubleValue = Double(next)
     onDiscreteStep?()
     sendAction(action, to: target)
+    needsDisplay = true
     return true
   }
 
@@ -189,40 +215,215 @@ final class LiteNativeBrightnessSlider: NSSlider {
   }
 }
 
+private struct LiteFaderPalette {
+  let channelFill: NSColor
+  let channelStroke: NSColor
+  let minorTick: NSColor
+  let majorTick: NSColor
+  let activeWake: NSColor
+  let capBody: NSColor
+  let capStroke: NSColor
+  let dishTop: NSColor
+  let dishBottom: NSColor
+  let capHighlight: NSColor
+  let indicator: NSColor
+  let focusAccent: NSColor
+  let restShadowAlpha: CGFloat
+  let dragShadowAlpha: CGFloat
+
+  static let dark = LiteFaderPalette(
+    channelFill: NSColor(red: 25/255, green: 30/255, blue: 36/255, alpha: 1),
+    channelStroke: NSColor.white.withAlphaComponent(0.10),
+    minorTick: NSColor.white.withAlphaComponent(0.22),
+    majorTick: NSColor.white.withAlphaComponent(0.36),
+    activeWake: NSColor(red: 85/255, green: 217/255, blue: 1, alpha: 0.14),
+    capBody: NSColor(red: 232/255, green: 228/255, blue: 220/255, alpha: 1),
+    capStroke: NSColor(red: 119/255, green: 123/255, blue: 128/255, alpha: 1),
+    dishTop: NSColor.black.withAlphaComponent(0.07),
+    dishBottom: NSColor.white.withAlphaComponent(0.18),
+    capHighlight: NSColor.white.withAlphaComponent(0.24),
+    indicator: NSColor(red: 0, green: 97/255, blue: 133/255, alpha: 1),
+    focusAccent: NSColor(red: 85/255, green: 217/255, blue: 1, alpha: 0.85),
+    restShadowAlpha: 0.28,
+    dragShadowAlpha: 0.36
+  )
+
+  static let light = LiteFaderPalette(
+    channelFill: NSColor(red: 221/255, green: 227/255, blue: 232/255, alpha: 1),
+    channelStroke: NSColor.black.withAlphaComponent(0.12),
+    minorTick: NSColor.black.withAlphaComponent(0.20),
+    majorTick: NSColor.black.withAlphaComponent(0.34),
+    activeWake: NSColor(red: 0, green: 97/255, blue: 133/255, alpha: 0.12),
+    capBody: NSColor(red: 247/255, green: 245/255, blue: 240/255, alpha: 1),
+    capStroke: NSColor(red: 115/255, green: 124/255, blue: 132/255, alpha: 1),
+    dishTop: NSColor.black.withAlphaComponent(0.05),
+    dishBottom: NSColor.white.withAlphaComponent(0.45),
+    capHighlight: NSColor.white.withAlphaComponent(0.65),
+    indicator: NSColor(red: 0, green: 97/255, blue: 133/255, alpha: 1),
+    focusAccent: NSColor(red: 0, green: 97/255, blue: 133/255, alpha: 0.85),
+    restShadowAlpha: 0.16,
+    dragShadowAlpha: 0.22
+  )
+}
+
 private final class LiteBrightnessSliderCell: NSSliderCell {
   private var slider: LiteNativeBrightnessSlider? { controlView as? LiteNativeBrightnessSlider }
-  private var accent: NSColor {
+
+  private var palette: LiteFaderPalette {
     slider?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-      ? NSColor(red: 85/255, green: 217/255, blue: 1, alpha: 1)
-      : NSColor(red: 0, green: 0.38, blue: 0.52, alpha: 1)
+      ? .dark : .light
   }
+
   override func drawBar(inside rect: NSRect, flipped: Bool) {
     guard let slider else { return }
+    let palette = self.palette
     let bounds = slider.bounds
-    let track = NSRect(x: 11, y: bounds.midY - 6.5, width: max(0, bounds.width - 22), height: 13)
-    NSColor.labelColor.withAlphaComponent(0.12).setFill()
-    NSBezierPath(roundedRect: track, xRadius: 6.5, yRadius: 6.5).fill()
-    if slider.hasReading {
-      var fill = track; fill.size.width *= CGFloat(slider.doubleValue / 100)
-      accent.withAlphaComponent(slider.isEnabled ? 1 : 0.45).setFill()
-      NSBezierPath(roundedRect: fill, xRadius: 6.5, yRadius: 6.5).fill()
+    let channel = BrightnessFaderGeometry.channelRect(inBounds: bounds)
+    let radius = BrightnessFaderGeometry.channelCornerRadius
+    let channelPath = NSBezierPath(
+      roundedRect: channel.insetBy(dx: 0.5, dy: 0.5),
+      xRadius: radius,
+      yRadius: radius
+    )
+
+    palette.channelFill.setFill()
+    channelPath.fill()
+
+    NSGraphicsContext.saveGraphicsState()
+    NSBezierPath(roundedRect: channel, xRadius: radius, yRadius: radius).addClip()
+
+    if slider.hasReading && slider.doubleValue > 0 {
+      let wakeWidth = BrightnessFaderGeometry.centerX(
+        forPercent: slider.doubleValue,
+        inWidth: bounds.width
+      )
+      let wakeRect = NSRect(
+        x: channel.minX,
+        y: channel.minY,
+        width: max(0, min(channel.width, wakeWidth)),
+        height: channel.height
+      )
+      let wakeAlpha: CGFloat = slider.isEnabled ? 1 : 0.5
+      palette.activeWake.withAlphaComponent(palette.activeWake.alphaComponent * wakeAlpha).setFill()
+      wakeRect.fill()
     }
+
+    let tickAlpha: CGFloat = slider.hasReading ? 1 : 0.35
+    for tick in BrightnessFaderGeometry.ticks(inWidth: bounds.width) {
+      let height: CGFloat = tick.isMajor ? 11 : 6
+      let color = tick.isMajor ? palette.majorTick : palette.minorTick
+      color.withAlphaComponent(color.alphaComponent * tickAlpha).setFill()
+      NSRect(
+        x: bounds.minX + tick.x - 0.5,
+        y: channel.midY - height / 2,
+        width: 1,
+        height: height
+      ).fill()
+    }
+    NSGraphicsContext.restoreGraphicsState()
+
+    palette.channelStroke.setStroke()
+    channelPath.lineWidth = 1
+    channelPath.stroke()
+
     if slider.window?.firstResponder === slider, slider.window?.isKeyWindow == true {
-      accent.setStroke()
-      let ring = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 5), xRadius: 8, yRadius: 8)
-      ring.lineWidth = 2; ring.stroke()
+      let ringHeight = BrightnessFaderGeometry.focusRingHeight
+      let ringRect = NSRect(
+        x: bounds.minX + 1,
+        y: bounds.midY - ringHeight / 2,
+        width: max(0, bounds.width - 2),
+        height: ringHeight
+      )
+      palette.focusAccent.setStroke()
+      let ring = NSBezierPath(
+        roundedRect: ringRect,
+        xRadius: BrightnessFaderGeometry.focusRingCornerRadius,
+        yRadius: BrightnessFaderGeometry.focusRingCornerRadius
+      )
+      ring.lineWidth = 2
+      ring.stroke()
     }
   }
+
   override func knobRect(flipped: Bool) -> NSRect {
     guard let slider else { return super.knobRect(flipped: flipped) }
-    let x = CGFloat(slider.doubleValue / 100) * max(0, slider.bounds.width - 22)
-    return NSRect(x: x, y: slider.bounds.midY - 11, width: 22, height: 22)
+    return BrightnessFaderGeometry.capRect(forPercent: slider.doubleValue, inBounds: slider.bounds)
   }
+
   override func drawKnob(_ rect: NSRect) {
     guard let slider, slider.hasReading else { return }
-    NSColor.white.withAlphaComponent(slider.isEnabled ? 1 : 0.45).setFill()
-    NSBezierPath(ovalIn: rect).fill()
-    NSColor.black.withAlphaComponent(0.12).setStroke()
-    NSBezierPath(ovalIn: rect).stroke()
+    let palette = self.palette
+    let enabledAlpha: CGFloat = slider.isEnabled ? 1 : 0.55
+    let radius = BrightnessFaderGeometry.capCornerRadius
+    let capPath = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+
+    NSGraphicsContext.saveGraphicsState()
+    let shadow = NSShadow()
+    let shadowAlpha = slider.trackingBrightness ? palette.dragShadowAlpha : palette.restShadowAlpha
+    shadow.shadowColor = NSColor.black.withAlphaComponent(shadowAlpha * enabledAlpha)
+    shadow.shadowOffset = NSSize(width: 0, height: -1)
+    shadow.shadowBlurRadius = slider.trackingBrightness ? 3 : 2
+    shadow.set()
+    palette.capBody.withAlphaComponent(enabledAlpha).setFill()
+    capPath.fill()
+    NSGraphicsContext.restoreGraphicsState()
+
+    NSGraphicsContext.saveGraphicsState()
+    capPath.addClip()
+
+    let dishRect = rect.insetBy(
+      dx: BrightnessFaderGeometry.dishInset,
+      dy: BrightnessFaderGeometry.dishInset
+    )
+    let dishPath = NSBezierPath(
+      roundedRect: dishRect,
+      xRadius: BrightnessFaderGeometry.dishCornerRadius,
+      yRadius: BrightnessFaderGeometry.dishCornerRadius
+    )
+    if let dishGradient = NSGradient(
+      starting: palette.dishTop.withAlphaComponent(palette.dishTop.alphaComponent * enabledAlpha),
+      ending: palette.dishBottom.withAlphaComponent(palette.dishBottom.alphaComponent * enabledAlpha)
+    ) {
+      let topPoint = NSPoint(x: dishRect.midX, y: slider.isFlipped ? dishRect.minY : dishRect.maxY)
+      let bottomPoint = NSPoint(x: dishRect.midX, y: slider.isFlipped ? dishRect.maxY : dishRect.minY)
+      NSGraphicsContext.saveGraphicsState()
+      dishPath.addClip()
+      dishGradient.draw(from: topPoint, to: bottomPoint, options: [])
+      NSGraphicsContext.restoreGraphicsState()
+    }
+
+    let innerRect = rect.insetBy(dx: 1, dy: 1)
+    let innerRadius = max(0, radius - 1)
+    let innerPath = NSBezierPath(roundedRect: innerRect, xRadius: innerRadius, yRadius: innerRadius)
+    let scale = max(1, slider.window?.backingScaleFactor ?? 2)
+    let pixel = 1 / scale
+    let highlightY = slider.isFlipped ? innerRect.minY : innerRect.maxY - pixel
+    NSGraphicsContext.saveGraphicsState()
+    innerPath.addClip()
+    palette.capHighlight.withAlphaComponent(palette.capHighlight.alphaComponent * enabledAlpha).setFill()
+    NSRect(x: innerRect.minX, y: highlightY, width: innerRect.width, height: pixel).fill()
+    NSGraphicsContext.restoreGraphicsState()
+
+    NSGraphicsContext.restoreGraphicsState()
+
+    palette.capStroke.withAlphaComponent(enabledAlpha).setStroke()
+    let borderPath = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
+    borderPath.lineWidth = 1
+    borderPath.stroke()
+
+    let indicatorWidth = BrightnessFaderGeometry.indicatorWidth
+    let indicatorHeight = BrightnessFaderGeometry.indicatorHeight
+    let indicatorRect = NSRect(
+      x: rect.midX - indicatorWidth / 2,
+      y: rect.midY - indicatorHeight / 2,
+      width: indicatorWidth,
+      height: indicatorHeight
+    )
+    palette.indicator.withAlphaComponent(enabledAlpha).setFill()
+    NSBezierPath(
+      roundedRect: indicatorRect,
+      xRadius: indicatorWidth / 2,
+      yRadius: indicatorWidth / 2
+    ).fill()
   }
 }

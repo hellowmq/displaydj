@@ -47,7 +47,7 @@ final class LiteModel: ObservableObject {
   let brightness: LiteBrightnessModel?
   let updateManager: UpdateManager
   private var brightnessUpdates: AnyCancellable?
-  private var hasFreshTopology = false
+  private(set) var hasFreshTopology = false
   var notices: [String: String] { feedback.mapValues(\.message) }
   private let access: any LiteConnectionAccess
   private var refreshAgain = false
@@ -56,6 +56,9 @@ final class LiteModel: ObservableObject {
   var canChangeConnection: Bool { hasFreshTopology && !isBusy }
   var needsLifecycleRetry: Bool { !hasFreshTopology || brightness?.hasReadFailures == true }
   var isBusy: Bool { isRefreshing || busyID != nil || isRestoringBeforeQuit || brightness?.isWorking == true }
+  /// Visual disabled state excluding brightness reads and writes so toolbar and row actions do not strobe.
+  /// Runtime safety guards (`isBusy` / `canQuit`) still block unsafe transitions.
+  var isStructurallyBusy: Bool { isRefreshing || busyID != nil || isRestoringBeforeQuit }
   var canQuit: Bool { !isBusy }
 
   init(access: any LiteConnectionAccess, brightnessAccess: (any LiteBrightnessAccess)? = nil) {
@@ -75,6 +78,11 @@ final class LiteModel: ObservableObject {
     defer { isRefreshingFromToolbar = false }
     await refresh()
     return true
+  }
+
+  func submitBrightness(_ value: Int, for id: String) {
+    guard hasFreshTopology, !isRefreshing, busyID == nil, !isRestoringBeforeQuit else { return }
+    _ = brightness?.submit(value, for: id)
   }
 
   func setBrightness(_ value: Int, for id: String) async {

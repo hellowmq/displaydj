@@ -18,6 +18,7 @@ private actor BrightnessFixture: LiteBrightnessAccess {
   var blockFirst = false
   var failFirst = false
   var readFails = false
+  var readError: (any Error)?
   private var reads: [String] = []
   private var pauseRead = false
   private var readStarted = false
@@ -26,8 +27,9 @@ private actor BrightnessFixture: LiteBrightnessAccess {
   private var started = false
   private var entry: CheckedContinuation<Void, Never>?
   private var gate: CheckedContinuation<Void, Never>?
-  func configure(block: Bool = false, fail: Bool = false, readFails: Bool = false) {
-    blockFirst = block; failFirst = fail; self.readFails = readFails
+  func configure(block: Bool = false, fail: Bool = false, readFails: Bool = false,
+                 readError: (any Error)? = nil) {
+    blockFirst = block; failFirst = fail; self.readFails = readFails; self.readError = readError
   }
   func read(stableID: String) async throws -> Int {
     reads.append(stableID)
@@ -35,7 +37,8 @@ private actor BrightnessFixture: LiteBrightnessAccess {
       pauseRead = false; readStarted = true; readEntry?.resume(); readEntry = nil
       await withCheckedContinuation { readGate = $0 }
     }
-    if readFails { throw LiteRefusal("Fake unsupported brightness") }
+    if readFails { throw readError ?? LiteRefusal("Fake unsupported brightness") }
+    if let readError, stableID == externalKey { throw readError }
     return levels[stableID] ?? 50
   }
   func write(percent: Int, stableID: String) async throws -> Int {
@@ -417,5 +420,88 @@ struct LiteBrightnessTests {
     do { _ = try await access.write(percent: 70, stableID: externalKey); Issue.record("Accepted duplicate identity") }
     catch {}
     #expect(ddcWrites == 1)
+  }
+
+  @Test func ddcTransportFailureGivesHubGuidanceWithoutFallingBackToSoftwareDimming() async {
+    let access = BrightnessFixture()
+    await access.configure(
+      readError: DisplayDJError(code: .transportFailure, message: "invalid reply")
+    )
+    let model = LiteBrightnessModel(access: access)
+    await model.refresh(displays: [internalPanel, externalPanel])
+
+    #expect(model.value(for: externalKey) == nil)
+    #expect(!model.canAdjust(externalKey))
+    #expect(model.canReread(externalKey))
+    guard case .failed(let message) = model.feedback[externalKey] else {
+      Issue.record("Expected failed feedback for external display")
+      return
+    }
+    #expect(message.contains("拓展坞"))
+    #expect(message.contains("DisplayDJ 完整版"))
+    #expect(!message.contains("未启用软件调光"))
+
+    await model.set(70, for: externalKey)
+    #expect(await access.calls().isEmpty)
+
+    #expect(model.value(for: internalKey) == 45)
+    #expect(model.canAdjust(internalKey))
+
+    struct GenericReadFailure: Error {}
+    await access.configure(readError: GenericReadFailure())
+    await model.reread(externalKey)
+    guard case .failed(let fallbackMessage) = model.feedback[externalKey] else {
+      Issue.record("Expected failed feedback for generic read error")
+      return
+    }
+    #expect(fallbackMessage.contains("Lite 仅支持硬件亮度调节"))
+    #expect(!fallbackMessage.contains("未启用软件调光"))
+  }
+
+  @Test func writingKeepsSafetyGuardsActiveWithoutMarkingControlsStructurallyBusy() async {
+    let connection = ConnectionFixture()
+    let access = BrightnessFixture()
+    let model = LiteModel(access: connection, brightnessAccess: access)
+    await model.refresh()
+    #expect(!model.isBusy && !model.isStructurallyBusy && model.canQuit)
+
+    await access.configure(block: true)
+    let write = Task { await model.setBrightness(70, for: externalKey) }
+    await access.wait()
+    #expect(model.isBusy)
+    #expect(!model.canQuit)
+    #expect(!model.isStructurallyBusy)
+    await access.release(); await write.value
+    #expect(!model.isBusy && !model.isStructurallyBusy && model.canQuit)
+
+    await connection.pauseNextSnapshot()
+    let refresh = Task { await model.refresh() }
+    await connection.waitForSnapshot()
+    #expect(model.isStructurallyBusy)
+    await connection.releaseSnapshot(); await refresh.value
+    #expect(!model.isStructurallyBusy)
+  }
+
+  @Test func synchronousSubmitBurstPreservesLatestValueImmediatelyAndOnHardware() async {
+    let connection = ConnectionFixture()
+    let access = BrightnessFixture()
+    let model = LiteModel(access: connection, brightnessAccess: access)
+    await model.refresh()
+    await access.configure(block: true)
+
+    model.submitBrightness(50, for: externalKey)
+    model.submitBrightness(98, for: externalKey)
+    model.submitBrightness(99, for: externalKey)
+    model.submitBrightness(100, for: externalKey)
+    #expect(model.brightness?.value(for: externalKey) == 100)
+
+    await access.wait()
+    #expect(model.brightness?.value(for: externalKey) == 100)
+    await access.release()
+    while model.brightness?.isWriting == true {
+      await Task.yield()
+    }
+    #expect(model.brightness?.confirmed[externalKey] == 100)
+    #expect(await access.calls().map(\.1).last == 100)
   }
 }

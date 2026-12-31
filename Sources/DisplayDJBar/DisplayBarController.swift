@@ -25,6 +25,7 @@ final class DisplayBarController: NSObject, ObservableObject {
   var toolsWindow: NSWindowController?
   @Published var toolsSection: DisplayToolsSection = .display
   @Published var requestedToolsDisplayID: String?
+  @Published var requestedToolsDisplayNonce: UInt64 = 0
   @Published var brightnessFeedback: [String: BrightnessOperationFeedback] = [:]
   @Published var brightnessSyncResults: [String: Bool] = [:]
   var brightnessSyncTargets: [String: Int] = [:]
@@ -41,9 +42,7 @@ final class DisplayBarController: NSObject, ObservableObject {
   }
 
   var popover: NSPopover?
-  /// Internal for the same reason as `popover`: the global monitor is installed
-  /// and removed from the same file.
-  nonisolated(unsafe) var eventMonitor: Any?
+  let popoverDismissal = PopoverDismissalCoordinator()
   /// The wheel monitors, local and global: which of the two sees a wheel over the item is
   /// not decidable from here, and a monitor is removable only through its own token.
   nonisolated(unsafe) var scrollMonitor: Any?
@@ -231,6 +230,12 @@ final class DisplayBarController: NSObject, ObservableObject {
   /// The refresh button has its own action state in `isRefreshingFromToolbar`.
   var showsActivitySpinner: Bool {
     (isReading && !isPollingRead) || isWriting || isChangingConnection || isPreparingBrightnessSync
+  }
+
+  /// Visual disabled state for controls that should not strobe during brightness writes.
+  /// Action handlers still enforce `isLoading` / `isWriting` internally.
+  var isVisuallyBusyForControls: Bool {
+    (isReading && !isPollingRead) || isChangingConnection || isRestoringConnections || isPreparingBrightnessSync
   }
 
   var intents = BrightnessIntentBuffer()
@@ -480,9 +485,6 @@ final class DisplayBarController: NSObject, ObservableObject {
     refreshTimer?.invalidate()
     refreshTask?.cancel()
     connectionAutoRelease?.stop()
-    if let monitor = eventMonitor {
-      NSEvent.removeMonitor(monitor)
-    }
     if let monitor = scrollMonitor {
       NSEvent.removeMonitor(monitor)
     }

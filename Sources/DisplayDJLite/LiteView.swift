@@ -13,19 +13,20 @@ struct LiteView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(alignment: .firstTextBaseline) {
-        VStack(alignment: .leading, spacing: 5) {
-          Text(isPreview ? "模拟演示 · DisplayDJ Lite" : "DisplayDJ Lite").font(.system(size: 13, weight: .semibold))
-          Text(summary).font(.system(size: 12))
+      HStack(alignment: .center) {
+        VStack(alignment: .leading, spacing: 3) {
+          Text(isPreview ? "模拟演示 · DisplayDJ Lite" : "DisplayDJ Lite")
+            .font(.system(size: 13, weight: .semibold))
+          Text(summary)
+            .font(.system(size: 11))
             .foregroundStyle(model.quitRecoveryFailed ? LiteFeedbackColor.warning(for: colorScheme) : Color.secondary)
         }
         Spacer()
-        RefreshFeedbackButton(isRefreshing: model.isRefreshingFromToolbar, isDisabled: model.isBusy) {
+        RefreshFeedbackButton(isRefreshing: model.isRefreshingFromToolbar, isDisabled: model.isStructurallyBusy) {
           await model.refreshFromToolbar()
         }
-        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
       }
-      .padding(.bottom, 16)
+      .padding(.bottom, 12)
 
       if isPreview {
         VStack(alignment: .leading, spacing: 4) {
@@ -59,40 +60,46 @@ struct LiteView: View {
 
       Divider().padding(.top, 12)
       HStack(spacing: 16) {
-        Button { showsHelp.toggle() } label: { Label("使用说明", systemImage: "questionmark.circle") }
-          .buttonStyle(.borderless).accessibilityLabel("亮度与连接操作说明")
+        Button { showsHelp.toggle() } label: { Label("关于", systemImage: "info.circle") }
+          .buttonStyle(.borderless).accessibilityLabel("关于 DisplayDJ Lite")
           .popover(isPresented: $showsHelp) {
             VStack(alignment: .leading, spacing: 10) {
-              Text("DisplayDJ Lite").font(.headline)
-              Text("版本 \(LiteIdentity.version)").font(.caption).foregroundStyle(.secondary)
-              Divider()
-              Text("内建屏调节原生背光，支持的外屏通过 DDC 调节硬件亮度。不支持时会说明原因，不会自动改用软件调暗。")
-              Text(isPreview ? "当前示例全部虚构。操作只改变模拟数据，不代表真实连接结果。" :
-                "断开后，窗口会移到其他在线屏幕；这不等于关闭显示器电源，也不会切换它的输入源。")
-              Text(isPreview ? "关闭演示后，模拟数据会重置，不写入真实恢复记录。" : "退出前会恢复并确认外屏；失败会取消退出并保留记录。卸载或覆盖安装前请先恢复并退出。")
-              if !isPreview {
-                Text("断开前会启动退出恢复保护。主界面异常结束后，恢复子进程会尝试重新连接并结束；若仍无画面，请重新接线、在系统设置中检测，必要时重启 Mac。")
+              VStack(alignment: .leading, spacing: 2) {
+                Text("DisplayDJ Lite").font(.headline)
+                Text("版本 \(LiteIdentity.version)").font(.caption).foregroundStyle(.secondary)
               }
-              Text("内建屏、镜像屏及最后一块在线屏幕受到保护。")
-              DiagnosticExportButton(product: .lite, version: LiteIdentity.version,
-                store: FileDisplayConnectionRecordStore(fileURL: LiteIdentity.recordURL()), simulated: isPreview)
+              Divider()
+              VStack(alignment: .leading, spacing: 6) {
+                if isPreview {
+                  Text("当前为模拟演示，仅改动内存示例数据，关闭后重置。")
+                } else {
+                  Text("仅调节硬件亮度（内建背光 / 外屏 DDC）；需要软件调光请用完整版。")
+                  Text("断开外屏不会关闭电源，退出前会提示恢复。")
+                }
+              }
+              .font(.system(size: 12))
+              .foregroundStyle(.secondary)
+              .fixedSize(horizontal: false, vertical: true)
               Divider()
               UpdateSectionView(manager: model.updateManager, compact: true)
+              DiagnosticExportButton(product: .lite, version: LiteIdentity.version,
+                store: FileDisplayConnectionRecordStore(fileURL: LiteIdentity.recordURL()), simulated: isPreview)
               if !isPreview {
-                Link("恢复、覆盖安装与卸载说明", destination: URL(string: "https://github.com/hellowmq/displaydj/blob/master/docs/LITE-RECOVERY.md")!)
+                Link("恢复与卸载说明", destination: URL(string: "https://github.com/hellowmq/displaydj/blob/master/docs/LITE-RECOVERY.md")!)
+                  .font(.system(size: 12))
               }
-            }.font(.callout).padding(18).frame(width: 280)
+            }.padding(14).frame(width: 260, alignment: .leading)
           }
         Spacer()
         Button("退出", action: quit)
           .buttonStyle(LiteQuitButtonStyle())
-          .disabled(!model.canQuit)
+          .disabled(model.isStructurallyBusy)
           .accessibilityLabel("退出 DisplayDJ Lite")
           .keyboardShortcut("q", modifiers: .command)
       }
-      .font(.system(size: 12)).padding(.top, 10).padding(.vertical, 4)
+      .font(.system(size: 12)).padding(.top, 10)
     }
-    .padding(16).frame(width: 360)
+    .padding(.horizontal, 14).padding(.vertical, 12).frame(width: 360)
   }
 
   private var summary: String {
@@ -115,22 +122,39 @@ struct LiteView: View {
   }
 
   private var displayRows: some View {
-    VStack(spacing: 0) {
+    VStack(spacing: 10) {
       if let brightness = model.brightness {
         ForEach(model.builtInDisplays, id: \.runtimeID) { display in
-          VStack(alignment: .leading, spacing: 9) {
-            Label(display.name, systemImage: "laptopcomputer").font(.system(size: 13, weight: .medium))
+          Group {
             if let id = LiteIdentity.stableID(display.stableID) {
-              LiteBrightnessControls(model: model, brightness: brightness, id: id, name: display.name)
+              LiteBrightnessControls(
+                model: model,
+                brightness: brightness,
+                id: id,
+                name: display.name,
+                headerTitle: display.name,
+                headerSystemImage: "laptopcomputer"
+              )
             } else {
-              Text("无法确认屏幕身份，请刷新后重试。").font(.system(size: 11)).foregroundStyle(.secondary)
+              VStack(alignment: .leading, spacing: 6) {
+                Label(display.name, systemImage: "laptopcomputer").font(.system(size: 13, weight: .medium))
+                Text("无法确认屏幕身份，请刷新后重试。").font(.system(size: 11)).foregroundStyle(.secondary)
+              }
             }
-          }.padding(.vertical, 15)
-          if !model.rows.isEmpty { Divider() }
+          }
+          .padding(12)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+              .fill(Color.primary.opacity(0.055))
+          )
+          .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+              .strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.5)
+          )
         }
       }
-      ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
-        if index > 0 { Divider() }
+      ForEach(model.rows) { row in
         LiteDisplayRowView(model: model, row: row, isPreview: isPreview, perform: perform)
       }
     }
@@ -160,26 +184,26 @@ private struct LiteDisplayRowView: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 9) {
-      HStack(spacing: 12) {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(spacing: 10) {
         Image(systemName: "display")
-          .font(.system(size: 18, weight: .regular))
+          .font(.system(size: 16, weight: .regular))
           .foregroundStyle(row.isOnline ? Color.primary : Color.secondary)
-          .frame(width: 28, height: 32)
+          .frame(width: 24, height: 24)
           .accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 3) {
           Text(row.name).font(.system(size: 13, weight: .medium)).lineLimit(2).help(row.name)
           HStack(spacing: 5) {
             Circle().fill(statusColor).frame(width: 5, height: 5).accessibilityHidden(true)
             Text((isPreview ? "模拟 · " : "") + statusText)
-              .font(.system(size: 12)).foregroundStyle(.secondary)
+              .font(.system(size: 11)).foregroundStyle(.secondary)
               .fixedSize(horizontal: false, vertical: true)
           }
           if model.rows.filter({ $0.name == row.name }).count > 1 {
             Text("屏幕编号 \(row.runtimeID)").font(.caption2).foregroundStyle(.secondary)
           }
         }
-        Spacer(minLength: 2)
+        Spacer(minLength: 4)
         Group {
           if row.action == .connected {
             actionButton.buttonStyle(.borderedProminent).tint(accent)
@@ -187,19 +211,36 @@ private struct LiteDisplayRowView: View {
             actionButton.buttonStyle(.bordered)
           }
         }
-        .disabled(!model.canChangeConnection || model.error != nil || row.refusal != nil)
+        .disabled(!model.hasFreshTopology || model.isStructurallyBusy || model.error != nil || row.refusal != nil)
         .accessibilityLabel("\(isPreview ? "模拟" : "")\(actionTitle) \(row.name)")
         .help(row.action == .disconnected ? "将这块屏幕从当前 Mac 的桌面中移除" : "恢复这块屏幕在当前 Mac 上的桌面连接")
       }
       if let explanation = row.refusal ?? failure {
-        Label((isPreview ? "模拟提示：" : "") + explanation, systemImage: "exclamationmark.circle")
-          .font(.system(size: 12)).foregroundStyle(failure == nil ? Color.secondary : LiteFeedbackColor.warning(for: colorScheme))
-          .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .top, spacing: 6) {
+          Image(systemName: "exclamationmark.circle")
+            .font(.system(size: 11))
+            .foregroundStyle(failure == nil ? Color.secondary : LiteFeedbackColor.warning(for: colorScheme))
+            .padding(.top, 1)
+          Text((isPreview ? "模拟提示：" : "") + explanation)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
       }
       if row.isOnline, let id = row.stableID, let brightness = model.brightness {
         LiteBrightnessControls(model: model, brightness: brightness, id: id, name: row.name)
       }
-    }.padding(.vertical, 15)
+    }
+    .padding(12)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .fill(Color.primary.opacity(0.055))
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.5)
+    )
   }
 
   private var actionButton: some View {

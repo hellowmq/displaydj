@@ -61,4 +61,11 @@ enum ReadPass {
     guard !hasPendingIntent else { return .steering }
     return .read(stableID: stableID)
   }
+
+  static func shouldSkipInBackgroundPoll(
+    isPollingRead: Bool,
+    hasConfirmedReadFailure: Bool
+  ) -> Bool {
+    isPollingRead && hasConfirmedReadFailure
+  }
 }

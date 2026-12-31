@@ -9,9 +9,11 @@ public enum PopoverScaleAnimator {
   private static let inDuration: CFTimeInterval = 0.18
   private static let outDuration: CFTimeInterval = 0.14
   private static let initialScale: CGFloat = 0.15
+  private static var activeGeneration: UInt64 = 0
 
   /// Animates the popover expanding outward from the status bar button.
   public static func animateIn(popover: NSPopover, button: NSButton) {
+    activeGeneration &+= 1
     guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
     guard let window = popover.contentViewController?.view.window,
           let frameView = window.contentView?.superview else { return }
@@ -40,6 +42,8 @@ public enum PopoverScaleAnimator {
 
   /// Animates the popover collapsing inward towards the status bar button before closing.
   public static func animateOut(popover: NSPopover, button: NSButton, completion: @escaping () -> Void) {
+    activeGeneration &+= 1
+    let generation = activeGeneration
     guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
       completion()
       return
@@ -70,7 +74,9 @@ public enum PopoverScaleAnimator {
 
     CATransaction.begin()
     CATransaction.setCompletionBlock {
-      layer.removeAnimation(forKey: "popoverScaleAnimation")
+      if activeGeneration == generation {
+        layer.removeAnimation(forKey: "popoverScaleAnimation")
+      }
       completion()
     }
     layer.add(group, forKey: "popoverScaleAnimation")

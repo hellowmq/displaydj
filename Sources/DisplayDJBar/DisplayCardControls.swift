@@ -19,34 +19,37 @@ import SwiftUI
 struct BrightnessReadout: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let value: Int?
+  var isDragging: Bool = false
 
   private var hasReading: Bool { BrightnessFormatting.showsUnit(for: value) }
 
   var body: some View {
     ZStack(alignment: .trailing) {
-      // Prototype view: naturally measures the maximum boundary for "100%" using the exact font
-      // metrics of the current system, avoiding any hardcoded magic numbers while preventing header
-      // reflow (jitter) as brightness varies between 0 and 100.
       prototypeRow
         .hidden()
         .accessibilityHidden(true)
 
       HStack(alignment: .firstTextBaseline, spacing: 1) {
         Text(BrightnessFormatting.readoutDigits(for: value))
-          .font(.system(size: 18, weight: hasReading ? .semibold : .medium, design: .monospaced))
+          .font(.system(size: 16, weight: hasReading ? .semibold : .medium, design: .monospaced))
           .foregroundColor(hasReading ? .primary : .secondary)
           .lineLimit(1)
+          .fixedSize(horizontal: true, vertical: false)
 
         if hasReading {
           Text(BrightnessFormatting.unitSuffix)
             .font(.system(size: 11, weight: .medium, design: .rounded))
             .foregroundColor(.secondary)
             .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
         }
       }
       .lineLimit(1)
-      .contentTransition(reduceMotion ? .identity : .numericText())
+      .fixedSize(horizontal: true, vertical: false)
+      .contentTransition((reduceMotion || isDragging) ? .identity : .numericText())
     }
+    .fixedSize(horizontal: true, vertical: false)
+    .layoutPriority(1)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(BrightnessAccessibility.currentBrightnessLabel)
     .accessibilityValue(BrightnessAccessibility.valueDescription(for: value))
@@ -55,12 +58,15 @@ struct BrightnessReadout: View {
   private var prototypeRow: some View {
     HStack(alignment: .firstTextBaseline, spacing: 1) {
       Text(BrightnessFormatting.readoutDigits(for: 100))
-        .font(.system(size: 18, weight: .semibold, design: .monospaced))
+        .font(.system(size: 16, weight: .semibold, design: .monospaced))
         .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
       Text(BrightnessFormatting.unitSuffix)
         .font(.system(size: 11, weight: .medium, design: .rounded))
         .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
     }
     .lineLimit(1)
+    .fixedSize(horizontal: true, vertical: false)
   }
 }

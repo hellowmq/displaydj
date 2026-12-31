@@ -37,12 +37,6 @@ extension DisplayBarController {
     popover.contentViewController = content
     self.popover = popover
 
-    eventMonitor = NSEvent.addGlobalMonitorForEvents(
-      matching: [.leftMouseDown, .rightMouseDown]
-    ) { [weak self] _ in
-      self?.closePopoverAnimated()
-    }
-
     // The wheel is the other thing the menu bar item answers to, and it needs no popover.
     installScrollWheelMonitor()
 
@@ -130,25 +124,44 @@ extension DisplayBarController {
   @objc private func togglePopover() {
     guard let popover else { return }
     if popover.isShown {
-      closePopoverAnimated()
+      closePopoverAnimated(auto: false)
+    } else if popoverDismissal.shouldSuppressToggleOpen() {
+      return
     } else if let button = statusItem.button {
       popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+      NSApp.activate(ignoringOtherApps: true)
       popover.contentViewController?.view.window?.makeKey()
       PopoverScaleAnimator.animateIn(popover: popover, button: button)
+      startPopoverDismissal(popover: popover, button: button)
     }
   }
 
-  private func closePopoverAnimated() {
+  func startPopoverDismissal(popover: NSPopover, button: NSStatusBarButton) {
+    popoverDismissal.start(popover: popover, button: button) { [weak self] in
+      self?.performAnimatedPopoverClose()
+    }
+  }
+
+  private func closePopoverAnimated(auto: Bool = false) {
+    popoverDismissal.requestDismiss(auto: auto) { [weak self] in
+      self?.performAnimatedPopoverClose()
+    }
+  }
+
+  private func performAnimatedPopoverClose() {
     guard let popover, popover.isShown, let button = statusItem.button else {
       closePopover()
       return
     }
+    let token = popoverDismissal.sessionToken
     PopoverScaleAnimator.animateOut(popover: popover, button: button) { [weak self] in
-      self?.closePopover()
+      guard let self, self.popoverDismissal.matches(token) else { return }
+      self.closePopover()
     }
   }
 
   private func closePopover() {
+    popoverDismissal.stop()
     popover?.performClose(nil)
   }
 }

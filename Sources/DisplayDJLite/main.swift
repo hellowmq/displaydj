@@ -7,6 +7,7 @@ import SwiftUI
 final class LiteApplication: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   private var statusItem: NSStatusItem?
   private let popover = NSPopover()
+  private let popoverDismissal = PopoverDismissalCoordinator()
   private var window: NSWindow?
   private var model: LiteModel?
   private let topology = CGDisplayTopologyChangeSource()
@@ -90,15 +91,49 @@ final class LiteApplication: NSObject, NSApplicationDelegate, NSPopoverDelegate 
   @objc private func togglePopover() {
     guard let button = statusItem?.button else { return }
     if popover.isShown {
-      PopoverScaleAnimator.animateOut(popover: popover, button: button) { [weak self] in
-        self?.popover.performClose(nil)
-      }
+      closePopoverAnimated(auto: false)
+      return
+    }
+    if popoverDismissal.shouldSuppressToggleOpen() {
       return
     }
     if let window { window.close(); self.window = nil }
     popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+    NSApp.activate(ignoringOtherApps: true)
+    popover.contentViewController?.view.window?.makeKey()
     PopoverScaleAnimator.animateIn(popover: popover, button: button)
+    startPopoverDismissal(button: button)
     Task { await model?.refresh() }
+  }
+
+  private func startPopoverDismissal(button: NSStatusBarButton) {
+    popoverDismissal.start(popover: popover, button: button) { [weak self] in
+      self?.performAnimatedPopoverClose()
+    }
+  }
+
+  private func closePopoverAnimated(auto: Bool = false) {
+    popoverDismissal.requestDismiss(auto: auto) { [weak self] in
+      self?.performAnimatedPopoverClose()
+    }
+  }
+
+  private func performAnimatedPopoverClose() {
+    guard popover.isShown, let button = statusItem?.button else {
+      popoverDismissal.stop()
+      popover.performClose(nil)
+      return
+    }
+    let token = popoverDismissal.sessionToken
+    PopoverScaleAnimator.animateOut(popover: popover, button: button) { [weak self] in
+      guard let self, self.popoverDismissal.matches(token) else { return }
+      self.popoverDismissal.stop()
+      self.popover.performClose(nil)
+    }
+  }
+
+  func popoverDidClose(_ notification: Notification) {
+    popoverDismissal.stop()
   }
 
   private func scheduleRefresh() {
@@ -122,6 +157,7 @@ final class LiteApplication: NSObject, NSApplicationDelegate, NSPopoverDelegate 
     if row.action == .disconnected {
       isConfirmingConnection = true
       // Keep confirmation outside the transient popover, with the exact target captured.
+      popoverDismissal.stop()
       popover.performClose(nil)
       let approved = LiteDisconnectConfirmation.confirm(name: row.name, isPreview: isPreview)
       isConfirmingConnection = false
@@ -182,10 +218,13 @@ final class LiteApplication: NSObject, NSApplicationDelegate, NSPopoverDelegate 
     if let window { window.makeKeyAndOrderFront(nil) }
     else if let button = statusItem?.button, !popover.isShown {
       popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+      popover.contentViewController?.view.window?.makeKey()
+      startPopoverDismissal(button: button)
     }
   }
 
   func applicationWillTerminate(_ notification: Notification) {
+    popoverDismissal.stop()
     delayedRefresh?.cancel()
     topology.stop()
   }

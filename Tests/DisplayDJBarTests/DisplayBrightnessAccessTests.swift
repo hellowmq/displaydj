@@ -418,6 +418,64 @@ struct DisplayBrightnessAccessTests {
     #expect(controller.failure(for: internalID)?.recovery == .retryRead(displayStableID: internalID))
   }
 
+  @Test func confirmedUnreadableExternalIsSkippedDuringSilentPollingUntilExplicitRetryOrTopologyChange() async throws {
+    let backend = NativeBackendStub()
+    backend.value = 0.40
+    let controller = DisplayBarController()
+    controller.displayDiscovery = BrightnessDiscovery(displays: [panel(true), panel(false)])
+    var externalReads = 0
+    var externalShouldFail = true
+    var router = access(backend)
+    router.readDDC = { _ in
+      externalReads += 1
+      if externalShouldFail {
+        throw DisplayDJError(code: .transportFailure, message: "hub blocks DDC")
+      }
+      return 62
+    }
+    controller.brightnessAccess = router
+    controller.refreshTimer = Timer(timeInterval: 2, repeats: true) { _ in }
+    defer {
+      controller.refreshTimer?.invalidate()
+      controller.refreshTimer = nil
+    }
+
+    await controller.scanAndRefresh()
+    #expect(externalReads == 1)
+    #expect(controller.failure(for: externalID) == nil)
+
+    controller.isPollingRead = true
+    await controller.refreshAllDisplays()
+    controller.isPollingRead = false
+    #expect(externalReads == 2)
+    let confirmedFailure = try #require(controller.failure(for: externalID))
+    #expect(confirmedFailure.offersSoftwareDimming)
+
+    backend.value = 0.55
+    controller.isPollingRead = true
+    await controller.refreshAllDisplays()
+    controller.isPollingRead = false
+    #expect(externalReads == 2)
+    #expect(controller.brightnessByID[internalID] == 55)
+
+    backend.value = 0.70
+    controller.isPollingRead = true
+    await controller.refreshAllDisplays()
+    controller.isPollingRead = false
+    #expect(externalReads == 2)
+    #expect(controller.brightnessByID[internalID] == 70)
+
+    await controller.recover(from: confirmedFailure)
+    #expect(externalReads == 3)
+
+    externalShouldFail = false
+    controller.invalidateBrightnessAfterWake()
+    await controller.scanAndRefresh()
+    #expect(externalReads == 4)
+    #expect(controller.brightnessByID[externalID] == 62)
+    #expect(controller.failure(for: externalID) == nil)
+  }
+
   @Test func visiblePanelsIncludeBuiltInButExcludeMirrorsAndVirtualDisplays() {
     #expect(DisplayBrightnessAccess.visibleDisplays([
       panel(true), panel(false), panel(true, mirrored: true), panel(false, virtual: true)
@@ -429,5 +487,85 @@ struct DisplayBrightnessAccessTests {
       isSupported: true, onlineCount: 2, isMirrored: false, isBuiltIn: true)
     #expect(availability == .builtInDisplay)
     #expect(!availability.canDisconnect)
+  }
+
+  @Test func writingKeepsGuardsActiveWithoutMakingUnrelatedControlsVisuallyBusy() {
+    let controller = DisplayBarController()
+    #expect(!controller.isLoading)
+    #expect(!controller.isVisuallyBusyForControls)
+
+    controller.isWriting = true
+    #expect(controller.isLoading)
+    #expect(!controller.isVisuallyBusyForControls)
+
+    controller.isWriting = false
+    controller.isChangingConnection = true
+    #expect(controller.isVisuallyBusyForControls)
+
+    controller.isChangingConnection = false
+    controller.isPreparingBrightnessSync = true
+    #expect(controller.isVisuallyBusyForControls)
+
+    controller.isPreparingBrightnessSync = false
+    controller.isRestoringConnections = true
+    #expect(controller.isVisuallyBusyForControls)
+
+    controller.isRestoringConnections = false
+    let token = controller.beginRead()
+    controller.isPollingRead = true
+    #expect(!controller.isVisuallyBusyForControls)
+    controller.isPollingRead = false
+    #expect(controller.isVisuallyBusyForControls)
+    controller.endRead(token)
+    #expect(!controller.isVisuallyBusyForControls)
+  }
+
+  @Test func recoverDoesNotClearFailuresWhileAWriteIsInFlight() async {
+    let controller = DisplayBarController()
+    let readFailure = BrightnessFailurePresenter.failure(
+      for: DisplayDJError(code: .transportFailure, message: "hub blocks DDC"),
+      operation: .read(displayStableID: externalID)
+    )
+    let scanFailure = BrightnessFailurePresenter.failure(
+      for: DisplayDJError(code: .transportFailure, message: "scan failed"),
+      operation: .scan
+    )
+    controller.setFailure(readFailure, for: externalID)
+    controller.failures.topology = scanFailure
+
+    controller.isWriting = true
+    await controller.recover(from: readFailure)
+    await controller.recover(from: scanFailure)
+    #expect(controller.failure(for: externalID) == readFailure)
+    #expect(controller.failures.topology == scanFailure)
+
+    controller.isWriting = false
+    controller.isChangingConnection = true
+    let writeFailure = BrightnessFailurePresenter.failure(
+      for: DisplayDJError(code: .transportFailure, message: "write failed"),
+      operation: .write(value: 50, displayStableID: externalID)
+    )
+    controller.setFailure(writeFailure, for: externalID)
+    await controller.recover(from: writeFailure)
+    #expect(controller.failure(for: externalID) == writeFailure)
+  }
+
+  @Test func synchronousSubmitBurstPreservesLatestValueImmediatelyAndOnHardware() async {
+    let backend = NativeBackendStub()
+    backend.value = 0.50
+    let controller = DisplayBarController()
+    controller.displayDiscovery = BrightnessDiscovery(displays: [panel(true)])
+    controller.brightnessAccess = access(backend, displays: [panel(true)])
+    await controller.scanAndRefresh()
+
+    controller.submitBrightness(50, for: internalID)
+    controller.submitBrightness(98, for: internalID)
+    controller.submitBrightness(99, for: internalID)
+    controller.submitBrightness(100, for: internalID)
+    #expect(controller.displayedBrightness(for: internalID) == 100)
+
+    await controller.writeTask?.value
+    #expect(controller.brightnessByID[internalID] == 100)
+    #expect(backend.writes.last?.1 == 1.0)
   }
 }

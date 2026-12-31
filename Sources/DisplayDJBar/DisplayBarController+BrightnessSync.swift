@@ -20,7 +20,8 @@ extension DisplayBarController {
       brightnessSyncLogger.info("hardware brightness sync disabled")
       return
     }
-    guard !isPreparingBrightnessSync, !isWriting, !intents.hasPending else { return }
+    guard !isPreparingBrightnessSync, !isWriting, !intents.hasPending,
+      !isChangingConnection, !isRestoringConnections else { return }
     isPreparingBrightnessSync = true
     defer { isPreparingBrightnessSync = false }
     if displays.isEmpty { await scanAndRefresh() }
