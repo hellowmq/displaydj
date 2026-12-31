@@ -122,6 +122,7 @@ extension DisplayBarController {
   func requestDisconnect(_ display: DisplayDescriptor) {
     guard !isLoading, !isRestoringConnections, !isConfirmingDisconnect else { return }
     isConfirmingDisconnect = true
+    popoverDismissal.stop()
     popover?.performClose(nil)
     let alert = NSAlert()
     alert.messageText = "断开「\(alias(for: display))」？"
@@ -151,6 +152,8 @@ extension DisplayBarController {
     }
     guard let button = statusItem?.button, let popover, !popover.isShown else { return }
     popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+    popover.contentViewController?.view.window?.makeKey()
+    startPopoverDismissal(popover: popover, button: button)
   }
 
   func restoreConnectionsForQuit() async -> Bool {

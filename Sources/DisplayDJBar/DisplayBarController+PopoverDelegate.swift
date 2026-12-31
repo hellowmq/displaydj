@@ -33,6 +33,7 @@ extension DisplayBarController: NSPopoverDelegate {
   }
 
   func popoverDidClose(_ notification: Notification) {
+    popoverDismissal.stop()
     guard panelWindow?.isVisible != true else { return }
     refreshTimer?.invalidate()
     refreshTimer = nil

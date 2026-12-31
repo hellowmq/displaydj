@@ -683,6 +683,7 @@ extension DisplayBarController {
         toolsSection = section
         requestedToolsDisplayID = display?.stableID ?? selectedStableID
         requestedToolsDisplayNonce &+= 1
+        popoverDismissal.stop()
         popover?.performClose(nil)
         if toolsWindow == nil {
             let hostingController = NSHostingController(rootView: DisplayToolsView(controller: self))

@@ -42,9 +42,9 @@ final class DisplayBarController: NSObject, ObservableObject {
   }
 
   var popover: NSPopover?
-  /// Internal for the same reason as `popover`: the global monitor is installed
-  /// and removed from the same file.
-  nonisolated(unsafe) var eventMonitor: Any?
+  /// Coordinates multi-display, app-switch, Space-change, and Control Center dismissal
+  /// while the popover is open.
+  let popoverDismissal = PopoverDismissalCoordinator()
   /// The wheel monitors, local and global: which of the two sees a wheel over the item is
   /// not decidable from here, and a monitor is removable only through its own token.
   nonisolated(unsafe) var scrollMonitor: Any?
@@ -481,9 +481,6 @@ final class DisplayBarController: NSObject, ObservableObject {
     refreshTimer?.invalidate()
     refreshTask?.cancel()
     connectionAutoRelease?.stop()
-    if let monitor = eventMonitor {
-      NSEvent.removeMonitor(monitor)
-    }
     if let monitor = scrollMonitor {
       NSEvent.removeMonitor(monitor)
     }
