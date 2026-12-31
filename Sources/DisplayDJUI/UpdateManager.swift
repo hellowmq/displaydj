@@ -18,6 +18,8 @@ public final class UpdateManager: ObservableObject {
 
   private let checker: UpdateChecking
   private let verifier: UpdatePackageVerifying
+  private let targetBundleURL: URL
+  private let requestTerminate: @MainActor () -> Void
   private var pendingSwap: (process: Process, staged: URL)?
 
   public init(
@@ -25,13 +27,17 @@ public final class UpdateManager: ObservableObject {
     currentVersion: String,
     channel: BuildChannel = BuildChannel.current,
     checker: UpdateChecking = GitHubUpdateChecker(),
-    verifier: UpdatePackageVerifying = LocalUpdatePackageVerifier()
+    verifier: UpdatePackageVerifying = LocalUpdatePackageVerifier(),
+    targetBundleURL: URL = Bundle.main.bundleURL,
+    requestTerminate: @escaping @MainActor () -> Void = { NSApp.terminate(nil) }
   ) {
     self.product = product
     self.currentVersion = SemanticVersion.parse(currentVersion) ?? SemanticVersion(major: 1, minor: 0, patch: 0)
     self.channel = channel
     self.checker = checker
     self.verifier = verifier
+    self.targetBundleURL = targetBundleURL
+    self.requestTerminate = requestTerminate
     NotificationCenter.default.addObserver(self, selector: #selector(applicationWillTerminate),
                                            name: NSApplication.willTerminateNotification, object: nil)
 
@@ -138,9 +144,21 @@ public final class UpdateManager: ObservableObject {
     }
   }
 
+  /// Dispatches termination onto the main CFRunLoop instead of running synchronously inside
+  /// a `@MainActor` Task's libdispatch frame, preventing deadlock when `applicationShouldTerminate`
+  /// returns `.terminateLater` and awaits a `@MainActor` Task to call `NSApp.reply`.
+  static func scheduleTerminationOnMainRunLoop(_ perform: @escaping @MainActor () -> Void) {
+    let runLoop = CFRunLoopGetMain()
+    CFRunLoopPerformBlock(runLoop, CFRunLoopMode.defaultMode.rawValue) {
+      MainActor.assumeIsolated {
+        perform()
+      }
+    }
+    CFRunLoopWakeUp(runLoop)
+  }
+
   private func performSwapAndRelaunch(with package: VerifiedUpdatePackage) async throws {
-    let mainBundle = Bundle.main
-    let targetAppURL = mainBundle.bundleURL
+    let targetAppURL = targetBundleURL
 
     if targetAppURL.pathExtension == "app" {
       // Stage a complete copy beside the installed app before allowing it to quit.
@@ -184,7 +202,10 @@ public final class UpdateManager: ObservableObject {
       process.arguments = [scriptURL.path, String(ProcessInfo.processInfo.processIdentifier),
                            targetAppURL.path, staged.path, backup.path]
       pendingSwap = (process, staged)
-      NSApp.terminate(nil)
+      Self.scheduleTerminationOnMainRunLoop { [weak self] in
+        guard let self, self.pendingSwap?.staged == staged else { return }
+        self.requestTerminate()
+      }
 
     } else {
       // Non-bundle / CLI execution: place the app in Downloads
