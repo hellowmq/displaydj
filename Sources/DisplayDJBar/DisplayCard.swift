@@ -24,17 +24,35 @@ struct DisplayCard: View {
     return nil
   }
 
+  private var showsMetaRow: Bool {
+    (selected && ScrollTargetBadge.shows(displayCount: controller.displays.count)) || status != nil
+  }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 6) {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 8) {
         Button { if !isEditing { controller.selectDisplay(key: display.selectionKey) } } label: {
-          Text(name).font(.system(size: 13, weight: .medium))
-            .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+          HStack(spacing: 6) {
+            Image(systemName: display.isBuiltIn ? "laptopcomputer" : "display")
+              .font(.system(size: 13, weight: .medium))
+              .foregroundStyle(selected ? DisplayDJBrandColor.controlAccent : Color.secondary)
+              .frame(width: 16)
+              .accessibilityHidden(true)
+            Text(name)
+              .font(.system(size: 13, weight: .medium))
+              .lineLimit(1)
+              .truncationMode(.tail)
+              .frame(maxWidth: .infinity, alignment: .leading)
+          }
+          .contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(isEditing).help(name)
         .accessibilityLabel("\(name)，设为菜单栏滚轮目标")
         .accessibilityAddTraits(selected ? [.isSelected] : [])
-        BrightnessReadout(value: isDragging ? Int(sliderValue.rounded()) : reading)
+        BrightnessReadout(
+          value: isDragging ? Int(sliderValue.rounded()) : reading,
+          isDragging: isDragging
+        )
         if !isEditing { DisplayConnectionButton(display: display, controller: controller) }
       }
       if isEditing {
@@ -65,13 +83,24 @@ struct DisplayCard: View {
         onDragChanged: { value in Task { await controller.setBrightness(value, for: id) } },
         onCommit: { value in Task { await controller.setBrightness(value, for: id) } })
         .disabled(isEditing || controller.isPreparingBrightnessSync || controller.isRestoringConnections)
-      VStack(alignment: .leading, spacing: 3) {
-        if selected && ScrollTargetBadge.shows(displayCount: controller.displays.count) {
-          Text(ScrollTargetBadge.title).foregroundStyle(DisplayDJBrandColor.controlAccent)
+      if showsMetaRow {
+        HStack(spacing: 6) {
+          if selected && ScrollTargetBadge.shows(displayCount: controller.displays.count) {
+            Text(ScrollTargetBadge.title)
+              .font(.system(size: 10, weight: .medium))
+              .foregroundStyle(DisplayDJBrandColor.controlAccent)
+              .padding(.horizontal, 6)
+              .padding(.vertical, 2)
+              .background(Capsule().fill(DisplayDJBrandColor.controlAccent.opacity(0.12)))
+          }
+          if let status {
+            Text(status)
+              .font(.system(size: 11))
+              .foregroundStyle(.secondary)
+          }
+          Spacer(minLength: 0)
         }
-        Text(status ?? " ").foregroundStyle(.secondary)
-          .accessibilityHidden(status == nil)
-      }.font(.system(size: 11)).frame(minHeight: 15, alignment: .topLeading)
+      }
       if let failure = controller.failure(for: display.selectionKey) {
         FailureBanner(
           failure: failure,
@@ -88,8 +117,19 @@ struct DisplayCard: View {
         ConnectionNoticeRow(notice: notice)
       }
     }
-    .padding(8)
-    .background(RoundedRectangle(cornerRadius: 8).fill(selected ? DisplayDJBrandColor.controlAccent.opacity(0.07) : Color.clear))
+    .padding(.horizontal, 12)
+    .padding(.vertical, 10)
+    .background(
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .fill(selected ? DisplayDJBrandColor.controlAccent.opacity(0.07) : Color.primary.opacity(0.055))
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .strokeBorder(
+          selected ? DisplayDJBrandColor.controlAccent.opacity(0.42) : Color.primary.opacity(0.09),
+          lineWidth: selected ? 1 : 0.5
+        )
+    )
     .onAppear { sync(.cardAppeared) }
     .onChange(of: reading) { _ in sync(.readingChanged) }
     .onChange(of: isEditing) { editing in

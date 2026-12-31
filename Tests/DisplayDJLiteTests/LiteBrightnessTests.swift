@@ -457,4 +457,28 @@ struct LiteBrightnessTests {
     #expect(fallbackMessage.contains("Lite 仅支持硬件亮度调节"))
     #expect(!fallbackMessage.contains("未启用软件调光"))
   }
+
+  @Test func writingKeepsSafetyGuardsActiveWithoutMarkingControlsStructurallyBusy() async {
+    let connection = ConnectionFixture()
+    let access = BrightnessFixture()
+    let model = LiteModel(access: connection, brightnessAccess: access)
+    await model.refresh()
+    #expect(!model.isBusy && !model.isStructurallyBusy && model.canQuit)
+
+    await access.configure(block: true)
+    let write = Task { await model.setBrightness(70, for: externalKey) }
+    await access.wait()
+    #expect(model.isBusy)
+    #expect(!model.canQuit)
+    #expect(!model.isStructurallyBusy)
+    await access.release(); await write.value
+    #expect(!model.isBusy && !model.isStructurallyBusy && model.canQuit)
+
+    await connection.pauseNextSnapshot()
+    let refresh = Task { await model.refresh() }
+    await connection.waitForSnapshot()
+    #expect(model.isStructurallyBusy)
+    await connection.releaseSnapshot(); await refresh.value
+    #expect(!model.isStructurallyBusy)
+  }
 }

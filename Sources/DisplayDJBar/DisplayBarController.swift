@@ -234,6 +234,12 @@ final class DisplayBarController: NSObject, ObservableObject {
     (isReading && !isPollingRead) || isWriting || isChangingConnection || isPreparingBrightnessSync
   }
 
+  /// Visual disabled state for unrelated controls while dragging a slider.
+  /// Excludes rapid `isWriting` transitions (actions still enforce `isLoading`/`isWriting` internally).
+  var isVisuallyBusyForControls: Bool {
+    (isReading && !isPollingRead) || isChangingConnection || isRestoringConnections || isPreparingBrightnessSync
+  }
+
   var intents = BrightnessIntentBuffer()
   var writeTask: Task<Void, Never>?
   /// The in-flight read. Internal rather than `private` because the polling extension

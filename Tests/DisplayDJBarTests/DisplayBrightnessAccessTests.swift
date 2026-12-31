@@ -492,4 +492,65 @@ struct DisplayBrightnessAccessTests {
     #expect(availability == .builtInDisplay)
     #expect(!availability.canDisconnect)
   }
+
+  @Test func writingKeepsGuardsActiveWithoutMakingUnrelatedControlsVisuallyBusy() {
+    let controller = DisplayBarController()
+    #expect(!controller.isLoading)
+    #expect(!controller.isVisuallyBusyForControls)
+
+    controller.isWriting = true
+    #expect(controller.isLoading)
+    #expect(!controller.isVisuallyBusyForControls)
+
+    controller.isWriting = false
+    controller.isChangingConnection = true
+    #expect(controller.isVisuallyBusyForControls)
+
+    controller.isChangingConnection = false
+    controller.isPreparingBrightnessSync = true
+    #expect(controller.isVisuallyBusyForControls)
+
+    controller.isPreparingBrightnessSync = false
+    controller.isRestoringConnections = true
+    #expect(controller.isVisuallyBusyForControls)
+
+    controller.isRestoringConnections = false
+    let token = controller.beginRead()
+    controller.isPollingRead = true
+    #expect(!controller.isVisuallyBusyForControls)
+    controller.isPollingRead = false
+    #expect(controller.isVisuallyBusyForControls)
+    controller.endRead(token)
+    #expect(!controller.isVisuallyBusyForControls)
+  }
+
+  @Test func recoverDoesNotClearFailuresWhileAWriteIsInFlight() async {
+    let controller = DisplayBarController()
+    let readFailure = BrightnessFailurePresenter.failure(
+      for: DisplayDJError(code: .transportFailure, message: "hub blocks DDC"),
+      operation: .read(displayStableID: externalID)
+    )
+    let scanFailure = BrightnessFailurePresenter.failure(
+      for: DisplayDJError(code: .transportFailure, message: "scan failed"),
+      operation: .scan
+    )
+    controller.setFailure(readFailure, for: externalID)
+    controller.failures.topology = scanFailure
+
+    controller.isWriting = true
+    await controller.recover(from: readFailure)
+    await controller.recover(from: scanFailure)
+    #expect(controller.failure(for: externalID) == readFailure)
+    #expect(controller.failures.topology == scanFailure)
+
+    controller.isWriting = false
+    controller.isChangingConnection = true
+    let writeFailure = BrightnessFailurePresenter.failure(
+      for: DisplayDJError(code: .transportFailure, message: "write failed"),
+      operation: .write(value: 50, displayStableID: externalID)
+    )
+    controller.setFailure(writeFailure, for: externalID)
+    await controller.recover(from: writeFailure)
+    #expect(controller.failure(for: externalID) == writeFailure)
+  }
 }

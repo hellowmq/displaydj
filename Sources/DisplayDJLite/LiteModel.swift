@@ -47,7 +47,7 @@ final class LiteModel: ObservableObject {
   let brightness: LiteBrightnessModel?
   let updateManager: UpdateManager
   private var brightnessUpdates: AnyCancellable?
-  private var hasFreshTopology = false
+  private(set) var hasFreshTopology = false
   var notices: [String: String] { feedback.mapValues(\.message) }
   private let access: any LiteConnectionAccess
   private var refreshAgain = false
@@ -56,6 +56,9 @@ final class LiteModel: ObservableObject {
   var canChangeConnection: Bool { hasFreshTopology && !isBusy }
   var needsLifecycleRetry: Bool { !hasFreshTopology || brightness?.hasReadFailures == true }
   var isBusy: Bool { isRefreshing || busyID != nil || isRestoringBeforeQuit || brightness?.isWorking == true }
+  /// Visual disabled state for unrelated controls while dragging a slider.
+  /// Keeps runtime safety guards (`isBusy` / `canQuit`) intact without strobing buttons.
+  var isStructurallyBusy: Bool { isRefreshing || busyID != nil || isRestoringBeforeQuit }
   var canQuit: Bool { !isBusy }
 
   init(access: any LiteConnectionAccess, brightnessAccess: (any LiteBrightnessAccess)? = nil) {

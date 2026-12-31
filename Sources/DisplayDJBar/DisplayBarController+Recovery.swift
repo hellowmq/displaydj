@@ -135,12 +135,16 @@ extension DisplayBarController {
   func recover(from failure: BrightnessFailure) async {
     switch failure.recovery {
     case .retryRead(let displayStableID):
+      guard !isWriting, !intents.isDraining, !isChangingConnection, !isRestoringConnections else { return }
       clearFailure(for: displayStableID)
       await refreshDisplay(stableID: displayStableID)
     case .retryWrite(let value, let displayStableID):
+      guard !displays.isEmpty, !isAwaitingTopology, !isChangingConnection, !isRestoringConnections,
+        !isCheckingQuit, !isConfirmingDisconnect, !isPreparingBrightnessSync else { return }
       clearFailure(for: displayStableID)
       await setBrightness(value, for: displayStableID, synchronize: false)
     case .rescan:
+      guard !isLoading, !isRestoringConnections else { return }
       // A rescan answers a topology-level failure; per-display banners are re-evaluated by
       // the scan itself and are not silenced pre-emptively here.
       failures.topology = nil

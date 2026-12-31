@@ -1,36 +1,47 @@
 import CoreGraphics
+import DisplayDJUI
 
-/// The geometry of the hand-drawn brightness track, named.
+/// The geometry of the precision hard-candy brightness fader, named.
 ///
-/// These numbers used to be literals scattered through `BrightnessSlider`'s body. They are the
-/// numbers R2 turns on: the painted bar was 5pt — thin enough to read as a progress indicator
-/// while the six `±` buttons beneath it read as *the* control — and the row the pointer actually
-/// hits was whatever height was left over after those buttons were placed.
-///
-/// Named rather than inlined so the criteria can be stated as tests instead of as comments:
-/// the bar has to be visibly thicker than what it replaced, the thumb has to fit in the row it
-/// is drawn in, and the focus ring has to fit too, or it is clipped at the exact moment the
-/// keyboard user needs to see it.
+/// Proxied to `BrightnessFaderGeometry` in `DisplayDJUI` so DisplayDJ Full (SwiftUI) and
+/// DisplayDJ Lite (AppKit) share one mathematical contract without duplicating constants.
 enum BrightnessSliderMetrics {
-  /// Visual thickness of the track.
-  ///
-  /// Chosen to read as a control rather than as a readout: it is more than twice the 5pt it
-  /// replaced, and within sight of the thumb's diameter rather than a fifth of it.
-  static let trackHeight: CGFloat = 13
+  /// Visual height of the recessed fader channel.
+  static let trackHeight: CGFloat = BrightnessFaderGeometry.channelHeight
 
-  /// Diameter of the white knob.
-  static let thumbSize: CGFloat = 22
+  /// Corner radius of the recessed fader channel.
+  static let channelCornerRadius: CGFloat = BrightnessFaderGeometry.channelCornerRadius
+
+  /// Width of the sculpted PBT hard-candy fader cap.
+  static let capWidth: CGFloat = BrightnessFaderGeometry.capWidth
+
+  /// Height of the sculpted PBT hard-candy fader cap.
+  static let capHeight: CGFloat = BrightnessFaderGeometry.capHeight
+
+  /// Corner radius of the fader cap body.
+  static let capCornerRadius: CGFloat = BrightnessFaderGeometry.capCornerRadius
+
+  /// Inset from the cap edge to its inner concave dish.
+  static let dishInset: CGFloat = BrightnessFaderGeometry.dishInset
+
+  /// Corner radius of the inner concave dish.
+  static let dishCornerRadius: CGFloat = BrightnessFaderGeometry.dishCornerRadius
+
+  /// Width of the high-contrast center indicator line on the cap.
+  static let indicatorWidth: CGFloat = BrightnessFaderGeometry.indicatorWidth
+
+  /// Height of the high-contrast center indicator line on the cap.
+  static let indicatorHeight: CGFloat = BrightnessFaderGeometry.indicatorHeight
+
+  /// Distance from each horizontal edge to the cap center at 0% and 100%.
+  static let endpointInset: CGFloat = BrightnessFaderGeometry.endpointInset
 
   /// Height of the row, which is also the pointer's target.
-  ///
-  /// Only a third of this is painted. The point of the surplus is that a click that lands
-  /// anywhere near the bar — including on the padding above and below it, which is where a
-  /// pointer aimed at a 13pt bar actually goes — still belongs to the slider.
-  static let hitHeight: CGFloat = 44
+  static let hitHeight: CGFloat = BrightnessFaderGeometry.hitHeight
 
-  /// Room the keyboard focus ring adds around the bar.
-  static let focusRingInset: CGFloat = 16
+  /// Height of the keyboard focus ring, checked against `hitHeight`.
+  static let focusRingHeight: CGFloat = BrightnessFaderGeometry.focusRingHeight
 
-  /// What the focus ring needs, so it can be checked against `hitHeight`.
-  static var focusRingHeight: CGFloat { trackHeight + focusRingInset }
+  /// Corner radius of the keyboard focus ring.
+  static let focusRingCornerRadius: CGFloat = BrightnessFaderGeometry.focusRingCornerRadius
 }

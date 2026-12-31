@@ -16,48 +16,72 @@ struct FailureBanner: View {
   var onOpenSoftwareDimming: (() -> Void)? = nil
 
   var body: some View {
-    HStack(alignment: .top, spacing: 5) {
+    HStack(alignment: .top, spacing: 7) {
       Image(systemName: "exclamationmark.triangle.fill")
         .font(.system(size: 11))
-        .padding(.top, 1)
+        .foregroundStyle(.orange)
+        .padding(.top, 2)
         .accessibilityHidden(true)
 
-      VStack(alignment: .leading, spacing: 2) {
+      VStack(alignment: .leading, spacing: 4) {
         Text(failure.summary)
-          .font(.system(size: 12, weight: .semibold))
+          .font(.system(size: 12, weight: .medium))
+          .foregroundStyle(.primary)
         Text(failure.suggestion)
-          .font(.system(size: 12))
-          .foregroundColor(.orange.opacity(0.85))
+          .font(.system(size: 11))
+          .foregroundStyle(.secondary)
+          .lineSpacing(1.5)
+        if controller.recoveryActionTitle(for: failure) != nil || onOpenSoftwareDimming != nil {
+          HStack(spacing: 8) {
+            if let title = controller.recoveryActionTitle(for: failure) {
+              Button {
+                Task { await controller.recover(from: failure) }
+              } label: {
+                Text(title)
+                  .font(.system(size: 11, weight: .medium))
+                  .foregroundStyle(.primary)
+                  .padding(.horizontal, 8)
+                  .padding(.vertical, 4)
+                  .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                      .fill(Color.primary.opacity(0.08))
+                  )
+              }
+              .buttonStyle(.plain)
+              .disabled(controller.isVisuallyBusyForControls)
+              .accessibilityLabel(BrightnessAccessibility.recoveryLabel(title))
+            }
+            if let onOpenSoftwareDimming {
+              Button(action: onOpenSoftwareDimming) {
+                Text("软件调光…")
+                  .font(.system(size: 11, weight: .medium))
+                  .foregroundStyle(DisplayDJBrandColor.controlAccent)
+                  .padding(.horizontal, 8)
+                  .padding(.vertical, 4)
+                  .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                      .fill(DisplayDJBrandColor.controlAccent.opacity(0.12))
+                  )
+              }
+              .buttonStyle(.plain)
+              .accessibilityLabel("打开软件调光设置")
+            }
+          }
+          .padding(.top, 2)
+        }
       }
       .fixedSize(horizontal: false, vertical: true)
       .frame(maxWidth: .infinity, alignment: .leading)
-
-      if controller.recoveryActionTitle(for: failure) != nil || onOpenSoftwareDimming != nil {
-        VStack(alignment: .trailing, spacing: 4) {
-          if let title = controller.recoveryActionTitle(for: failure) {
-            Button(title) {
-              Task { await controller.recover(from: failure) }
-            }
-            .buttonStyle(.link)
-            .font(.system(size: 12, weight: .medium))
-            .disabled(controller.showsActivitySpinner)
-            .accessibilityLabel(BrightnessAccessibility.recoveryLabel(title))
-          }
-          if let onOpenSoftwareDimming {
-            Button("软件调光…", action: onOpenSoftwareDimming)
-              .buttonStyle(.link)
-              .font(.system(size: 12, weight: .medium))
-              .accessibilityLabel("打开软件调光设置")
-          }
-        }
-      }
     }
-    .foregroundColor(.orange)
     .padding(.horizontal, 10)
-    .padding(.vertical, 6)
+    .padding(.vertical, 8)
     .background(
-      RoundedRectangle(cornerRadius: 6)
-        .fill(.orange.opacity(0.10))
+      RoundedRectangle(cornerRadius: 9, style: .continuous)
+        .fill(Color.orange.opacity(0.07))
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 9, style: .continuous)
+        .strokeBorder(Color.orange.opacity(0.20), lineWidth: 0.5)
     )
     .help(failure.technicalDetail ?? failure.summary)
     .accessibilityElement(children: .contain)

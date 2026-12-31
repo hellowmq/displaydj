@@ -1,4 +1,5 @@
 import AppKit
+import DisplayDJUI
 import Testing
 @testable import DisplayDJLite
 
@@ -128,5 +129,24 @@ struct LiteNativeSliderTests {
     slider.mouseUp(with: try event(.leftMouseUp, x: 20))
     #expect(tracking == [true, false, true, false])
     #expect(spy.values.last != submitted.last)
+  }
+
+  @Test func grabbingCapEdgePreservesValueAndEndpointsMatchSharedGeometry() throws {
+    let (slider, spy) = control()
+    slider.doubleValue = 50
+    let capCenter = BrightnessFaderGeometry.centerX(forPercent: 50, inWidth: slider.bounds.width)
+    let inset = BrightnessFaderGeometry.endpointInset
+    func event(_ type: NSEvent.EventType, x: CGFloat) throws -> NSEvent {
+      try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 22),
+        modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+        eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+    slider.mouseDown(with: try event(.leftMouseDown, x: capCenter + 6))
+    #expect(slider.doubleValue == 50)
+    slider.mouseDragged(with: try event(.leftMouseDragged, x: inset + 6))
+    #expect(slider.doubleValue == 0)
+    slider.mouseUp(with: try event(.leftMouseUp, x: slider.bounds.width - inset + 6))
+    #expect(slider.doubleValue == 100)
+    #expect(spy.values == [50, 0, 100])
   }
 }

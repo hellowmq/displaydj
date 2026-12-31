@@ -22,10 +22,16 @@ struct DisplayConnectionButton: View {
       if !display.isBuiltIn {
         Divider()
         Button("断开这台显示器…") { controller.requestDisconnect(display) }
-          .disabled(!controller.connectionAvailability(for: display).canDisconnect || controller.isLoading || controller.isRestoringConnections)
+          .disabled(!controller.connectionAvailability(for: display).canDisconnect || controller.isVisuallyBusyForControls)
         if let reason = controller.connectionAvailability(for: display).guidance { Text(reason) }
       }
-    } label: { Image(systemName: "ellipsis").font(.system(size: 12)).frame(width: 28, height: 28) }
+    } label: {
+      Image(systemName: "ellipsis")
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(.secondary)
+        .frame(width: 24, height: 24)
+        .contentShape(Rectangle())
+    }
     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
     .accessibilityLabel("\(controller.alias(for: display)) 的更多操作")
     .help(controller.connectionAvailability(for: display).guidance ?? "显示设置或断开这台显示器")

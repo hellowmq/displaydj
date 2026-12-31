@@ -8,6 +8,7 @@ struct DisplayBarView: View {
   @State private var isEditing = false
   @State private var contentHeight: CGFloat = 0
   @State private var footerHeight: CGFloat = 120
+  @State private var hoveredFooterRow: String?
   @FocusState private var moreIsFocused: Bool
 
   var body: some View {
@@ -22,7 +23,7 @@ struct DisplayBarView: View {
         }.font(.system(size: 11)).foregroundStyle(.orange).padding(.bottom, 8)
       }
       ScrollView {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
           if controller.displays.isEmpty { emptyState }
           ForEach(controller.displays, id: \.selectionKey) { display in
             DisplayCard(display: display, controller: controller, isEditing: isEditing)
@@ -55,12 +56,13 @@ struct DisplayBarView: View {
         availableHeight: controller.panelAvailableHeight, chromeHeight: footerHeight + 74))
       footer.measuringHeight(into: $footerHeight)
     }
-    .padding(.horizontal, 12).padding(.vertical, 10).frame(width: 320)
+    .padding(.horizontal, 14).padding(.vertical, 12).frame(width: 336)
   }
 
   private var topBar: some View {
-    HStack(spacing: 6) {
-      Text(isEditing ? "整理显示器" : "DisplayDJ").font(.system(size: 12, weight: .medium))
+    HStack(spacing: 4) {
+      Text(isEditing ? "整理显示器" : "DisplayDJ")
+        .font(.system(size: 13, weight: .semibold))
       Spacer()
       if isEditing {
         Button("恢复物理顺序") { controller.resetOrderToPhysical() }
@@ -68,13 +70,13 @@ struct DisplayBarView: View {
         Button("完成") { finishEditing() }.buttonStyle(.borderless)
       } else {
         RefreshFeedbackButton(isRefreshing: controller.isRefreshingFromToolbar,
-          isDisabled: controller.isLoading || controller.isRestoringConnections) {
+          isDisabled: controller.isVisuallyBusyForControls) {
           await controller.refreshFromToolbar()
         }
         Menu {
           Button("整理显示器") {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { isEditing = true }
-          }.disabled(controller.displays.isEmpty || controller.isLoading)
+          }.disabled(controller.displays.isEmpty || controller.isVisuallyBusyForControls)
           Button("操作偏好…") { controller.showDisplayTools(section: .preferences) }
           Button("检查更新…") {
             controller.showDisplayTools(section: .preferences)
@@ -82,54 +84,98 @@ struct DisplayBarView: View {
           }
           Divider()
           Button("退出 DisplayDJ") { NSApplication.shared.terminate(nil) }
-            .disabled(controller.isLoading || controller.isRestoringConnections)
-        } label: { Image(systemName: "ellipsis").frame(width: 28, height: 28) }
+            .disabled(controller.isVisuallyBusyForControls)
+        } label: {
+          Image(systemName: "ellipsis")
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.secondary)
+            .frame(width: 26, height: 26)
+            .contentShape(Rectangle())
+        }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .focusable().focused($moreIsFocused).accessibilityLabel("更多操作")
       }
-    }.padding(.top, 6).padding(.bottom, 10)
+    }.padding(.top, 2).padding(.bottom, 10)
   }
 
   private var footer: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Divider().padding(.top, 8)
+    VStack(alignment: .leading, spacing: 6) {
+      Divider().padding(.top, 10).padding(.bottom, 2)
       if controller.displays.count > 1 {
         VStack(alignment: .leading, spacing: 4) {
           Toggle("同步调节亮度", isOn: Binding(
             get: { controller.isBrightnessSyncEnabled },
             set: { enabled in Task { await controller.setBrightnessSyncEnabled(enabled) } }))
             .toggleStyle(.switch).controlSize(.mini)
-            .disabled(controller.isPreparingBrightnessSync || controller.isWriting || isEditing)
+            .disabled(controller.isPreparingBrightnessSync || controller.isChangingConnection || controller.isRestoringConnections || isEditing)
           if controller.isPreparingBrightnessSync {
-            Text("正在检查各屏亮度").foregroundStyle(.secondary)
+            Text("正在检查各屏亮度").font(.system(size: 11)).foregroundStyle(.secondary)
           }
         }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
       }
       if controller.brightnessSyncResults.values.contains(false) {
         Text("部分屏幕未完成，请查看对应提示").foregroundStyle(.orange)
           .font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
+          .padding(.horizontal, 6)
       }
       if let title = controller.keyboardSummary {
         Button { controller.showDisplayTools(section: .preferences) } label: {
-          HStack {
-            VStack(alignment: .leading, spacing: 3) {
+          HStack(spacing: 8) {
+            Image(systemName: "keyboard")
+              .font(.system(size: 12))
+              .foregroundStyle(.secondary)
+              .frame(width: 16)
+            VStack(alignment: .leading, spacing: 2) {
               Text(title)
               Text("操作偏好").font(.system(size: 11)).foregroundStyle(.secondary)
             }
             Spacer()
-            Image(systemName: "chevron.right").foregroundStyle(.secondary)
-          }.frame(minHeight: 38).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel("\(title)，操作偏好")
+            Image(systemName: "chevron.right")
+              .font(.system(size: 10, weight: .semibold))
+              .foregroundStyle(.tertiary)
+          }
+          .padding(.horizontal, 8)
+          .padding(.vertical, 6)
+          .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+              .fill(hoveredFooterRow == "preferences" ? Color.primary.opacity(0.06) : Color.clear)
+          )
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in hoveredFooterRow = hovering ? "preferences" : (hoveredFooterRow == "preferences" ? nil : hoveredFooterRow) }
+        .accessibilityLabel("\(title)，操作偏好")
       }
       Button { controller.showDisplayTools(section: .display) } label: {
-        HStack { Text("显示设置…"); Spacer(); Image(systemName: "chevron.right").foregroundStyle(.secondary) }
-          .frame(minHeight: 28).contentShape(Rectangle())
-      }.buttonStyle(.plain)
+        HStack(spacing: 8) {
+          Image(systemName: "slider.horizontal.3")
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .frame(width: 16)
+          Text("显示设置…")
+          Spacer()
+          Image(systemName: "chevron.right")
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(
+          RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .fill(hoveredFooterRow == "settings" ? Color.primary.opacity(0.06) : Color.clear)
+        )
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .onHover { hovering in hoveredFooterRow = hovering ? "settings" : (hoveredFooterRow == "settings" ? nil : hoveredFooterRow) }
       if controller.isRestoringConnections {
         Label("正在恢复外屏，确认后退出…", systemImage: "arrow.triangle.2.circlepath")
           .foregroundStyle(.secondary)
+          .padding(.horizontal, 8)
       }
-    }.font(.system(size: 12)).padding(.bottom, 2)
+    }.font(.system(size: 12))
   }
 
   private var emptyState: some View {
