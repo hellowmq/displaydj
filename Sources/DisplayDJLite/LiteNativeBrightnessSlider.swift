@@ -20,7 +20,10 @@ struct LiteBrightnessSlider: NSViewRepresentable {
     view.target = context.coordinator
     view.action = #selector(Coordinator.changed(_:))
     view.onTracking = { [weak coordinator = context.coordinator, weak view] active in
-      if active { coordinator?.lastSubmitted = nil }
+      if active {
+        coordinator?.lastSubmitted = nil
+        if let view { coordinator?.parent.value = view.doubleValue }
+      }
       if coordinator?.updatingView == true {
         Task { @MainActor [weak coordinator, weak view] in
           guard view?.trackingBrightness == active else { return }
@@ -199,6 +202,7 @@ final class LiteNativeBrightnessSlider: NSSlider {
     doubleValue = Double(next)
     onDiscreteStep?()
     sendAction(action, to: target)
+    needsDisplay = true
     return true
   }
 

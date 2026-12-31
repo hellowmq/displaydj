@@ -92,7 +92,7 @@ struct LiteBrightnessControls: View {
       }
       LiteBrightnessSlider(value: sliderValue, dragging: $dragging, enabled: enabled,
         hasReading: value != nil, name: name) { target in
-          Task { await model.setBrightness(target, for: id) }
+          model.submitBrightness(target, for: id)
         }
         .frame(height: 36)
       if let failure {

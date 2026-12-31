@@ -149,4 +149,28 @@ struct LiteNativeSliderTests {
     #expect(slider.doubleValue == 100)
     #expect(spy.values == [50, 0, 100])
   }
+
+  @Test func clickingRightEndpointFrom98AndDraggingCapRightEdgeReach100() throws {
+    let (slider, spy) = control()
+    let inset = BrightnessFaderGeometry.endpointInset
+    let halfCap = BrightnessFaderGeometry.capWidth / 2
+    func event(_ type: NSEvent.EventType, x: CGFloat) throws -> NSEvent {
+      try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 18),
+        modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+        eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+
+    slider.doubleValue = 98
+    slider.mouseDown(with: try event(.leftMouseDown, x: slider.bounds.width - inset))
+    slider.mouseUp(with: try event(.leftMouseUp, x: slider.bounds.width - inset))
+    #expect(slider.doubleValue == 100)
+
+    slider.doubleValue = 50
+    let mid = BrightnessFaderGeometry.centerX(forPercent: 50, inWidth: slider.bounds.width)
+    slider.mouseDown(with: try event(.leftMouseDown, x: mid + halfCap))
+    slider.mouseDragged(with: try event(.leftMouseDragged, x: slider.bounds.width - 3))
+    slider.mouseUp(with: try event(.leftMouseUp, x: slider.bounds.width - 3))
+    #expect(slider.doubleValue == 100)
+    #expect(spy.values.last == 100)
+  }
 }

@@ -80,8 +80,8 @@ struct DisplayCard: View {
       BrightnessSlider(value: $sliderValue,
         isEnabled: controller.canAdjustRelatively(id) && !controller.isChangingConnection && !controller.isRestoringConnections,
         hasReading: controller.canAdjustRelatively(id), isDragging: $isDragging,
-        onDragChanged: { value in Task { await controller.setBrightness(value, for: id) } },
-        onCommit: { value in Task { await controller.setBrightness(value, for: id) } })
+        onDragChanged: { value in controller.submitBrightness(value, for: id) },
+        onCommit: { value in controller.submitBrightness(value, for: id) })
         .disabled(isEditing || controller.isPreparingBrightnessSync || controller.isRestoringConnections)
       if showsMetaRow {
         HStack(spacing: 6) {

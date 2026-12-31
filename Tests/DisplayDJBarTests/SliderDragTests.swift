@@ -128,4 +128,16 @@ struct SliderDragTests {
     #expect(SliderDrag.value(atX: 50, width: 0) == 0)
     #expect(SliderDrag.value(atX: 12, width: 2 * inset) == 0)
   }
+
+  @Test("Clicking the 100% tick from 98% or dragging the cap edge to visual stop reaches 100%")
+  func endpointDoesNotCapAt98() {
+    let rightTick = width - inset
+    let offset = BrightnessFaderGeometry.grabOffset(pointerX: rightTick, currentPercent: 98, inWidth: width)
+    #expect(SliderDrag.track(atX: rightTick, width: width, grabOffset: offset).published == 100)
+
+    let mid = BrightnessFaderGeometry.centerX(forPercent: 50, inWidth: width)
+    let halfCap = BrightnessFaderGeometry.capWidth / 2
+    let edgeOffset = BrightnessFaderGeometry.grabOffset(pointerX: mid + halfCap, currentPercent: 50, inWidth: width)
+    #expect(SliderDrag.track(atX: width - 3, width: width, grabOffset: edgeOffset).published == 100)
+  }
 }

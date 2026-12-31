@@ -60,10 +60,6 @@ public enum BrightnessFaderGeometry {
   /// Number of tick marks along the channel (0%, 10%, ..., 100%).
   public static let tickCount: Int = 11
 
-  /// Extra horizontal margin on each side of the cap counted as grabbing the cap rather than
-  /// jumping directly to a point on the empty channel.
-  public static let capGrabSlop: CGFloat = 2
-
   /// Effective horizontal travel distance between the 0% and 100% cap centers.
   public static func travel(forWidth width: CGFloat) -> CGFloat {
     guard width.isFinite, width > 2 * endpointInset else { return 0 }
@@ -114,16 +110,19 @@ public enum BrightnessFaderGeometry {
   }
 
   /// Returns the offset between the pointer and the current cap center when grabbing the cap so
-  /// dragging never jumps. Clicking the empty channel returns `0` for direct positioning.
+  /// dragging never jumps. Clicking the empty channel or either endpoint region jumps directly.
   public static func grabOffset(
     pointerX: CGFloat,
     currentPercent: Double,
     inWidth width: CGFloat
   ) -> CGFloat {
     guard pointerX.isFinite, travel(forWidth: width) > 0 else { return 0 }
-    let currentCenter = centerX(forPercent: currentPercent, inWidth: width)
+    let current = clampedPercent(currentPercent)
+    if pointerX >= width - endpointInset && current < 100 { return 0 }
+    if pointerX <= endpointInset && current > 0 { return 0 }
+    let currentCenter = centerX(forPercent: current, inWidth: width)
     let delta = pointerX - currentCenter
-    return abs(delta) <= capWidth / 2 + capGrabSlop ? delta : 0
+    return abs(delta) <= capWidth / 2 ? delta : 0
   }
 
   /// Returns the 11 tick marks (every 10%), with 0%, 50%, and 100% marked as major ticks.

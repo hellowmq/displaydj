@@ -481,4 +481,27 @@ struct LiteBrightnessTests {
     await connection.releaseSnapshot(); await refresh.value
     #expect(!model.isStructurallyBusy)
   }
+
+  @Test func synchronousSubmitBurstPreservesLatestValueImmediatelyAndOnHardware() async {
+    let connection = ConnectionFixture()
+    let access = BrightnessFixture()
+    let model = LiteModel(access: connection, brightnessAccess: access)
+    await model.refresh()
+    await access.configure(block: true)
+
+    model.submitBrightness(50, for: externalKey)
+    model.submitBrightness(98, for: externalKey)
+    model.submitBrightness(99, for: externalKey)
+    model.submitBrightness(100, for: externalKey)
+    #expect(model.brightness?.value(for: externalKey) == 100)
+
+    await access.wait()
+    #expect(model.brightness?.value(for: externalKey) == 100)
+    await access.release()
+    while model.brightness?.isWriting == true {
+      await Task.yield()
+    }
+    #expect(model.brightness?.confirmed[externalKey] == 100)
+    #expect(await access.calls().map(\.1).last == 100)
+  }
 }

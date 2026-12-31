@@ -549,4 +549,23 @@ struct DisplayBrightnessAccessTests {
     await controller.recover(from: writeFailure)
     #expect(controller.failure(for: externalID) == writeFailure)
   }
+
+  @Test func synchronousSubmitBurstPreservesLatestValueImmediatelyAndOnHardware() async {
+    let backend = NativeBackendStub()
+    backend.value = 0.50
+    let controller = DisplayBarController()
+    controller.displayDiscovery = BrightnessDiscovery(displays: [panel(true)])
+    controller.brightnessAccess = access(backend, displays: [panel(true)])
+    await controller.scanAndRefresh()
+
+    controller.submitBrightness(50, for: internalID)
+    controller.submitBrightness(98, for: internalID)
+    controller.submitBrightness(99, for: internalID)
+    controller.submitBrightness(100, for: internalID)
+    #expect(controller.displayedBrightness(for: internalID) == 100)
+
+    await controller.writeTask?.value
+    #expect(controller.brightnessByID[internalID] == 100)
+    #expect(backend.writes.last?.1 == 1.0)
+  }
 }

@@ -59,6 +59,45 @@ struct BrightnessFaderGeometryTests {
     #expect(outsideClick == 0)
   }
 
+  @Test("Clicking either endpoint region always reaches 0% or 100%, and grabbing the cap edge reaches visual stops")
+  func endpointRegionsAndCapEdgesNeverTrapValues() {
+    let inset = BrightnessFaderGeometry.endpointInset
+    let halfCap = BrightnessFaderGeometry.capWidth / 2
+    for width in [CGFloat(284), 308] {
+      for current in [96.0, 97.0, 98.0, 99.0] {
+        let rightTick = width - inset
+        let offset = BrightnessFaderGeometry.grabOffset(pointerX: rightTick, currentPercent: current, inWidth: width)
+        #expect(offset == 0)
+        #expect(BrightnessFaderGeometry.percent(atX: rightTick, grabOffset: offset, inWidth: width) == 100)
+        #expect(BrightnessFaderGeometry.percent(atX: width - 3, grabOffset: 0, inWidth: width) == 100)
+      }
+      for current in [1.0, 2.0, 3.0, 4.0] {
+        let leftTick = inset
+        let offset = BrightnessFaderGeometry.grabOffset(pointerX: leftTick, currentPercent: current, inWidth: width)
+        #expect(offset == 0)
+        #expect(BrightnessFaderGeometry.percent(atX: leftTick, grabOffset: offset, inWidth: width) == 0)
+        #expect(BrightnessFaderGeometry.percent(atX: 3, grabOffset: 0, inWidth: width) == 0)
+      }
+
+      let midCenter = BrightnessFaderGeometry.centerX(forPercent: 50, inWidth: width)
+      let rightEdgeGrab = BrightnessFaderGeometry.grabOffset(pointerX: midCenter + halfCap, currentPercent: 50, inWidth: width)
+      #expect(rightEdgeGrab == halfCap)
+      #expect(BrightnessFaderGeometry.percent(atX: width - 3, grabOffset: rightEdgeGrab, inWidth: width) == 100)
+
+      let leftEdgeGrab = BrightnessFaderGeometry.grabOffset(pointerX: midCenter - halfCap, currentPercent: 50, inWidth: width)
+      #expect(leftEdgeGrab == -halfCap)
+      #expect(BrightnessFaderGeometry.percent(atX: 3, grabOffset: leftEdgeGrab, inWidth: width) == 0)
+
+      let atMaxOffset = BrightnessFaderGeometry.grabOffset(pointerX: width - inset + 8, currentPercent: 100, inWidth: width)
+      #expect(atMaxOffset == 8)
+      #expect(BrightnessFaderGeometry.percent(atX: width - inset + 8, grabOffset: atMaxOffset, inWidth: width) == 100)
+
+      let atMinOffset = BrightnessFaderGeometry.grabOffset(pointerX: inset - 8, currentPercent: 0, inWidth: width)
+      #expect(atMinOffset == -8)
+      #expect(BrightnessFaderGeometry.percent(atX: inset - 8, grabOffset: atMinOffset, inWidth: width) == 0)
+    }
+  }
+
   @Test("Out-of-bounds coordinates clamp cleanly to 0 and 100")
   func clampsOutOfBounds() {
     let width: CGFloat = 300

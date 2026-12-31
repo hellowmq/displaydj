@@ -80,6 +80,11 @@ final class LiteModel: ObservableObject {
     return true
   }
 
+  func submitBrightness(_ value: Int, for id: String) {
+    guard hasFreshTopology, !isRefreshing, busyID == nil, !isRestoringBeforeQuit else { return }
+    _ = brightness?.submit(value, for: id)
+  }
+
   func setBrightness(_ value: Int, for id: String) async {
     guard hasFreshTopology, !isRefreshing, busyID == nil, !isRestoringBeforeQuit else { return }
     await brightness?.set(value, for: id)

@@ -16,23 +16,31 @@ extension DisplayBarController {
     Task { await setBrightness(target, for: stableID) }
   }
 
-  func setBrightness(_ value: Int, for stableID: String, synchronize: Bool = true,
-                     showKeyboardFeedback: Bool = false, relativeSteps: [Int]? = nil) async {
-    guard !displays.isEmpty, !isAwaitingTopology, !isChangingConnection, !isRestoringConnections, !isCheckingQuit, !isConfirmingDisconnect else { return }
+  func submitBrightness(_ value: Int, for stableID: String) {
+    _ = enqueueBrightness(value, for: stableID)
+  }
+
+  @discardableResult
+  func enqueueBrightness(_ value: Int, for stableID: String, synchronize: Bool = true,
+                         showKeyboardFeedback: Bool = false, relativeSteps: [Int]? = nil) -> Task<Void, Never>? {
+    guard !displays.isEmpty, !isAwaitingTopology, !isChangingConnection, !isRestoringConnections, !isCheckingQuit, !isConfirmingDisconnect else { return nil }
     guard !isPreparingBrightnessSync else {
       failures.topology = BrightnessFailure(
         summary: "正在准备多屏同步",
         suggestion: "正在读取各屏硬件亮度，请稍后再调节。",
         recovery: .unavailable
       )
-      return
+      return nil
     }
     guard !stableID.isEmpty else {
       failures.topology = BrightnessFailurePresenter.noStableIdentity
-      return
+      return nil
     }
 
     let target = BrightnessAccessibility.clamp(value)
+    let diagnosticIndex = displays.firstIndex(where: { $0.stableID == stableID }) ?? -1
+    let diagnosticBuiltIn = displays.first(where: { $0.stableID == stableID })?.isBuiltIn ?? false
+    brightnessWriteLogger.notice("brightness write requested displayIndex=\(diagnosticIndex) builtin=\(diagnosticBuiltIn) value=\(target) keyboard=\(showKeyboardFeedback) sync=\(synchronize && self.isBrightnessSyncEnabled)")
     var planned = [BrightnessIntent(value: target, displayStableID: stableID)]
     if synchronize && isBrightnessSyncEnabled {
       let ids = displays.compactMap(\.stableID)
@@ -69,13 +77,8 @@ extension DisplayBarController {
         self.showKeyboardFeedback(for: intent.displayStableID, state: .changing(intent.value))
       }
     }
-    // Starting a write on this display supersedes only this display's own banner. Banners
-    // are filed per display, so a nudge on one card can no longer erase a neighbour's error
-    // before the user has read it, along with the retry button that was the way out of it.
-
     if let existing = writeTask {
-      await existing.value
-      return
+      return existing
     }
 
     let task = Task { @MainActor [weak self] in
@@ -83,7 +86,16 @@ extension DisplayBarController {
       await drainIntents()
     }
     writeTask = task
-    await task.value
+    return task
+  }
+
+  func setBrightness(_ value: Int, for stableID: String, synchronize: Bool = true,
+                     showKeyboardFeedback: Bool = false, relativeSteps: [Int]? = nil) async {
+    if let task = enqueueBrightness(value, for: stableID, synchronize: synchronize,
+                                    showKeyboardFeedback: showKeyboardFeedback,
+                                    relativeSteps: relativeSteps) {
+      await task.value
+    }
   }
 
   // `setBrightness(_:)` and `adjustBrightness(by:)` — the selection-resolving siblings of the
@@ -130,7 +142,7 @@ extension DisplayBarController {
       guard !intents.isActiveOrphaned else { return }
       setBrightnessForDisplay(verified, id: intent.displayStableID)
       let index = displays.firstIndex(where: { $0.stableID == intent.displayStableID }) ?? -1
-      brightnessWriteLogger.info("brightness write verified displayIndex=\(index) requested=\(intent.value) observed=\(verified)")
+      brightnessWriteLogger.notice("brightness write verified displayIndex=\(index) requested=\(intent.value) observed=\(verified)")
       // Succeeding on one display resolves only that display's banner; every other card's
       // failure is still unresolved and keeps its retry button.
       if !intents.hasPending(for: intent.displayStableID) {

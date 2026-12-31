@@ -129,21 +129,26 @@ final class LiteBrightnessModel: ObservableObject {
     }
   }
 
-  func set(_ value: Int, for id: String) async {
-    guard (0...100).contains(value), canAdjust(id) else { return }
+  @discardableResult
+  func submit(_ value: Int, for id: String) -> Task<Void, Never>? {
+    guard (0...100).contains(value), canAdjust(id) else { return nil }
     dismissals[id]?.cancel(); dismissals[id] = nil
     intended[id] = value
     feedback[id] = .confirming
     if let index = pending.firstIndex(where: { $0.id == id }) { pending[index].value = value }
     else { pending.append((id, value)) }
-    if let worker { await worker.value; return }
+    if let worker { return worker }
     isWriting = true
     let task = Task<Void, Never> { @MainActor [weak self] in
       guard let self else { return }
       await self.drain()
     }
     worker = task
-    await task.value
+    return task
+  }
+
+  func set(_ value: Int, for id: String) async {
+    if let task = submit(value, for: id) { await task.value }
   }
 
   private func drain() async {

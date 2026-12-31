@@ -120,9 +120,14 @@ struct BrightnessSlider: View {
               onDragChanged?(tracked.published)
             }
           }
-          .onEnded { _ in
+          .onEnded { gesture in
             guard isDragging else { return }
-            let settled = SliderDrag.settle(dragValue: dragValue)
+            let tracked = SliderDrag.track(
+              atX: gesture.location.x,
+              width: width,
+              grabOffset: dragGrabOffset
+            )
+            let settled = SliderDrag.settle(dragValue: tracked.value)
             dragValue = settled.value
             value = settled.value
             dragGrabOffset = 0
@@ -195,6 +200,7 @@ struct BrightnessSlider: View {
     }
   }
 
+  /// The sculpted PBT hard-candy cap, drawn only when there is a position for it to claim.
   @ViewBuilder
   private func faderCap(width: CGFloat, pixel: CGFloat) -> some View {
     if trackState.showsThumb {
@@ -220,6 +226,7 @@ struct BrightnessSlider: View {
           )
           .padding(Metrics.dishInset)
 
+        // 1 physical pixel inner specular highlight inset 1pt inside the outer border.
         let innerCapShape = RoundedRectangle(
           cornerRadius: max(0, Metrics.capCornerRadius - 1),
           style: .continuous
