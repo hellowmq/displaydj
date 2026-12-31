@@ -73,7 +73,13 @@ struct DisplayCard: View {
           .accessibilityHidden(status == nil)
       }.font(.system(size: 11)).frame(minHeight: 15, alignment: .topLeading)
       if let failure = controller.failure(for: display.selectionKey) {
-        FailureBanner(failure: failure, controller: controller)
+        FailureBanner(
+          failure: failure,
+          controller: controller,
+          onOpenSoftwareDimming: (!display.isBuiltIn && failure.offersSoftwareDimming)
+            ? { controller.showDisplayTools(section: .display, display: display) }
+            : nil
+        )
       }
       if controller.connectionTargetKey == display.selectionKey, controller.isChangingConnection {
         Label("正在断开…", systemImage: "arrow.triangle.2.circlepath").font(.system(size: 12)).foregroundStyle(.secondary)

@@ -65,20 +65,25 @@ public final class BrightnessService {
     let coordinator: BrightnessCoordinator
     private var injectedBackends: [BrightnessBackend]?
 
-    public init(registry: DisplayRegistry = .shared, store: StateStore = .shared) {
+    public convenience init(registry: DisplayRegistry = .shared, store: StateStore = .shared) {
+        self.init(registry: registry, store: store, gamma: GammaBackend())
+    }
+
+    init(registry: DisplayRegistry, store: StateStore, gamma: GammaBackend) {
         self.registry = registry
         self.store = store
         self.coordinator = BrightnessCoordinator(store: store)
         self.displayServices = DisplayServicesBackend()
         self.ddc = DDCBackend()
-        self.gamma = GammaBackend()
+        self.gamma = gamma
     }
 
     /// Priority order. First backend that claims the display wins.
     private var backends: [BrightnessBackend] { injectedBackends ?? [displayServices, ddc, gamma] }
 
-    convenience init(registry: DisplayRegistry, store: StateStore, backends: [BrightnessBackend]) {
-        self.init(registry: registry, store: store)
+    convenience init(registry: DisplayRegistry, store: StateStore, backends: [BrightnessBackend],
+                     gamma: GammaBackend = GammaBackend()) {
+        self.init(registry: registry, store: store, gamma: gamma)
         injectedBackends = backends
     }
 
@@ -171,6 +176,13 @@ public final class BrightnessService {
         return try targets.map { display in
             let backend = backend(for: display)
             guard let value = backend.read(display) else {
+                if backend.transport == .gamma {
+                    throw VibeError(
+                        .backendFailure,
+                        "cannot read hardware brightness for \(display.slug); DDC/CI is unavailable",
+                        hint: "use `display-cli serve --detach` and `display-cli dimming set <8%..100%> --display \(display.slug)` for software dimming, or connect directly without a non-DDC hub"
+                    )
+                }
                 throw VibeError(.backendFailure, "cannot read brightness for \(display.slug) via \(backend.transport.rawValue)")
             }
             return BrightnessReading(displayUUID: display.uuid,
@@ -323,8 +335,11 @@ public final class BrightnessService {
                 transport: backend.transport, ok: false, error: "snapshot transport changed; manual recovery required")
         }
         guard let current = backend.read(live), current.isFinite, (0...1).contains(current) else {
+            let message = backend.transport == .gamma
+                ? "hardware DDC/CI unavailable and no software dimming baseline; use `display-cli serve --detach` then `display-cli dimming set <8%..100%> --display \(live.slug)`"
+                : "cannot read a trustworthy baseline"
             return BrightnessApplyResult(displayUUID: display.uuid, slug: display.slug, requested: 0, applied: nil,
-                transport: backend.transport, ok: false, error: "cannot read a trustworthy baseline")
+                transport: backend.transport, ok: false, error: message)
         }
 
         let requested: Double

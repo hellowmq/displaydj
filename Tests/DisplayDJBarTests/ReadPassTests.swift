@@ -105,4 +105,16 @@ struct ReadPassTests {
     #expect(
       ReadPass.shouldContinue(popoverIsVisible: true, isCancelled: false, userIsWriting: false))
   }
+
+  @Test("Background polling skips only displays with a confirmed read failure")
+  func backgroundPollSkipsConfirmedReadFailureOnly() {
+    #expect(
+      ReadPass.shouldSkipInBackgroundPoll(isPollingRead: true, hasConfirmedReadFailure: true))
+    #expect(
+      !ReadPass.shouldSkipInBackgroundPoll(isPollingRead: false, hasConfirmedReadFailure: true))
+    #expect(
+      !ReadPass.shouldSkipInBackgroundPoll(isPollingRead: true, hasConfirmedReadFailure: false))
+    #expect(
+      !ReadPass.shouldSkipInBackgroundPoll(isPollingRead: false, hasConfirmedReadFailure: false))
+  }
 }

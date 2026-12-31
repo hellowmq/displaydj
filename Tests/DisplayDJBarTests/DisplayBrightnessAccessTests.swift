@@ -418,6 +418,68 @@ struct DisplayBrightnessAccessTests {
     #expect(controller.failure(for: internalID)?.recovery == .retryRead(displayStableID: internalID))
   }
 
+  @Test func confirmedUnreadableExternalIsSkippedDuringSilentPollingUntilExplicitRetryOrTopologyChange() async throws {
+    let backend = NativeBackendStub()
+    backend.value = 0.40
+    let controller = DisplayBarController()
+    controller.displayDiscovery = BrightnessDiscovery(displays: [panel(true), panel(false)])
+    var externalReads = 0
+    var externalShouldFail = true
+    var router = access(backend)
+    router.readDDC = { _ in
+      externalReads += 1
+      if externalShouldFail {
+        throw DisplayDJError(code: .transportFailure, message: "hub blocks DDC")
+      }
+      return 62
+    }
+    controller.brightnessAccess = router
+    controller.refreshTimer = Timer(timeInterval: 2, repeats: true) { _ in }
+    defer {
+      controller.refreshTimer?.invalidate()
+      controller.refreshTimer = nil
+    }
+
+    // 1st pass (non-poll) + 2nd pass (poll) establish confirmed failure on external display.
+    await controller.scanAndRefresh()
+    #expect(externalReads == 1)
+    #expect(controller.failure(for: externalID) == nil)
+
+    controller.isPollingRead = true
+    await controller.refreshAllDisplays()
+    controller.isPollingRead = false
+    #expect(externalReads == 2)
+    let confirmedFailure = try #require(controller.failure(for: externalID))
+    #expect(confirmedFailure.offersSoftwareDimming)
+
+    // 3rd and 4th silent polls keep updating built-in but skip the unreadable external display.
+    backend.value = 0.55
+    controller.isPollingRead = true
+    await controller.refreshAllDisplays()
+    controller.isPollingRead = false
+    #expect(externalReads == 2)
+    #expect(controller.brightnessByID[internalID] == 55)
+
+    backend.value = 0.70
+    controller.isPollingRead = true
+    await controller.refreshAllDisplays()
+    controller.isPollingRead = false
+    #expect(externalReads == 2)
+    #expect(controller.brightnessByID[internalID] == 70)
+
+    // Explicit retry button still probes the external display.
+    await controller.recover(from: confirmedFailure)
+    #expect(externalReads == 3)
+
+    // Wake / topology change clears failure state and allows probing again.
+    externalShouldFail = false
+    controller.invalidateBrightnessAfterWake()
+    await controller.scanAndRefresh()
+    #expect(externalReads == 4)
+    #expect(controller.brightnessByID[externalID] == 62)
+    #expect(controller.failure(for: externalID) == nil)
+  }
+
   @Test func visiblePanelsIncludeBuiltInButExcludeMirrorsAndVirtualDisplays() {
     #expect(DisplayBrightnessAccess.visibleDisplays([
       panel(true), panel(false), panel(true, mirrored: true), panel(false, virtual: true)

@@ -25,6 +25,7 @@ final class DisplayBarController: NSObject, ObservableObject {
   var toolsWindow: NSWindowController?
   @Published var toolsSection: DisplayToolsSection = .display
   @Published var requestedToolsDisplayID: String?
+  @Published var requestedToolsDisplayNonce: UInt64 = 0
   @Published var brightnessFeedback: [String: BrightnessOperationFeedback] = [:]
   @Published var brightnessSyncResults: [String: Bool] = [:]
   var brightnessSyncTargets: [String: Int] = [:]

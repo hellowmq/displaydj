@@ -13,6 +13,7 @@ import SwiftUI
 struct FailureBanner: View {
   let failure: BrightnessFailure
   @ObservedObject var controller: DisplayBarController
+  var onOpenSoftwareDimming: (() -> Void)? = nil
 
   var body: some View {
     HStack(alignment: .top, spacing: 5) {
@@ -31,14 +32,24 @@ struct FailureBanner: View {
       .fixedSize(horizontal: false, vertical: true)
       .frame(maxWidth: .infinity, alignment: .leading)
 
-      if let title = controller.recoveryActionTitle(for: failure) {
-        Button(title) {
-          Task { await controller.recover(from: failure) }
+      if controller.recoveryActionTitle(for: failure) != nil || onOpenSoftwareDimming != nil {
+        VStack(alignment: .trailing, spacing: 4) {
+          if let title = controller.recoveryActionTitle(for: failure) {
+            Button(title) {
+              Task { await controller.recover(from: failure) }
+            }
+            .buttonStyle(.link)
+            .font(.system(size: 12, weight: .medium))
+            .disabled(controller.showsActivitySpinner)
+            .accessibilityLabel(BrightnessAccessibility.recoveryLabel(title))
+          }
+          if let onOpenSoftwareDimming {
+            Button("软件调光…", action: onOpenSoftwareDimming)
+              .buttonStyle(.link)
+              .font(.system(size: 12, weight: .medium))
+              .accessibilityLabel("打开软件调光设置")
+          }
         }
-        .buttonStyle(.link)
-        .font(.system(size: 12, weight: .medium))
-        .disabled(controller.showsActivitySpinner)
-        .accessibilityLabel(BrightnessAccessibility.recoveryLabel(title))
       }
     }
     .foregroundColor(.orange)

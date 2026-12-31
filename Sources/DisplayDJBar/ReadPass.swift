@@ -61,4 +61,14 @@ enum ReadPass {
     guard !hasPendingIntent else { return .steering }
     return .read(stableID: stableID)
   }
+
+  /// Once a display has repeatedly failed hardware reads and already shows its
+  /// failure banner, silent background polling skips it instead of hammering an
+  /// unreadable DDC hub every two seconds and blocking healthy displays or UI controls.
+  static func shouldSkipInBackgroundPoll(
+    isPollingRead: Bool,
+    hasConfirmedReadFailure: Bool
+  ) -> Bool {
+    isPollingRead && hasConfirmedReadFailure
+  }
 }

@@ -173,6 +173,14 @@ extension DisplayBarController {
         hasPendingIntent: intents.latestValue(for: display.stableID ?? "") != nil
       ) {
       case .read(let stableID):
+        let hasConfirmedReadFailure =
+          (readFailureCounts[stableID] ?? 0) >= 2 && failure(for: stableID) != nil
+        if ReadPass.shouldSkipInBackgroundPoll(
+          isPollingRead: isPollingRead,
+          hasConfirmedReadFailure: hasConfirmedReadFailure
+        ) {
+          continue
+        }
         await read(stableID: stableID)
       case .steering:
         // The user's own newer intent outranks anything the hardware would report, and it

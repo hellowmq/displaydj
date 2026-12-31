@@ -25,7 +25,7 @@ final class LiteHardwareBrightnessAccess: LiteBrightnessAccess {
     if !display.isBuiltIn { return try Self.percent(await readDDC(stableID)) }
     let info = nativeInfo(display)
     guard nativeBackend.supports(info), let value = nativeBackend.read(info) else {
-      throw LiteRefusal("无法读取这台屏幕的硬件亮度；未启用软件调光。")
+      throw LiteRefusal("无法读取这台屏幕的硬件亮度；Lite 仅支持硬件亮度调节。")
     }
     return try Self.percent(value * 100)
   }

@@ -284,3 +284,55 @@ func cancelledWriteWithFailedRestorationStillReports() {
   #expect(failure.summary.isEmpty == false)
   #expect(failure.recovery == .retryWrite(value: 60, displayStableID: hpDisplay))
 }
+
+@Test("Software dimming shortcut is offered only for display-scoped hardware communication errors")
+func softwareDimmingShortcutEligibilityAndCopy() {
+  let eligible: [DisplayDJErrorCode] = [
+    .transportFailure, .unsupported, .timeout, .backendUnavailable,
+  ]
+  let ineligible: [DisplayDJErrorCode] = [
+    .displayNotFound, .ambiguousDisplay, .busy, .conflict, .verificationFailed,
+    .invalidValue, .invalidArguments, .invalidSelector, .internalFailure,
+  ]
+
+  for code in eligible {
+    let error = DisplayDJError(code: code, message: "raw")
+    #expect(
+      BrightnessFailurePresenter.failure(
+        for: error, operation: .read(displayStableID: philipsDisplay)
+      ).offersSoftwareDimming
+    )
+    #expect(
+      BrightnessFailurePresenter.failure(
+        for: error, operation: .write(value: 50, displayStableID: philipsDisplay)
+      ).offersSoftwareDimming
+    )
+    #expect(
+      !BrightnessFailurePresenter.failure(for: error, operation: .scan).offersSoftwareDimming
+    )
+  }
+
+  for code in ineligible {
+    let error = DisplayDJError(code: code, message: "raw")
+    #expect(
+      !BrightnessFailurePresenter.failure(
+        for: error, operation: .read(displayStableID: philipsDisplay)
+      ).offersSoftwareDimming
+    )
+  }
+
+  #expect(
+    !BrightnessFailurePresenter.failure(
+      for: NativeBrightnessError.readFailed, operation: .read(displayStableID: hpDisplay)
+    ).offersSoftwareDimming
+  )
+  #expect(!BrightnessFailurePresenter.noStableIdentity.offersSoftwareDimming)
+
+  let transportFailure = BrightnessFailurePresenter.failure(
+    for: DisplayDJError(code: .transportFailure, message: "raw"),
+    operation: .read(displayStableID: philipsDisplay)
+  )
+  #expect(transportFailure.suggestion.contains("拓展坞"))
+  #expect(transportFailure.suggestion.contains("软件调光"))
+  #expect(!transportFailure.suggestion.contains("显示设置与预设"))
+}
