@@ -60,29 +60,35 @@ struct LiteView: View {
 
       Divider().padding(.top, 12)
       HStack(spacing: 16) {
-        Button { showsHelp.toggle() } label: { Label("使用说明", systemImage: "questionmark.circle") }
-          .buttonStyle(.borderless).accessibilityLabel("亮度与连接操作说明")
+        Button { showsHelp.toggle() } label: { Label("关于", systemImage: "info.circle") }
+          .buttonStyle(.borderless).accessibilityLabel("关于 DisplayDJ Lite")
           .popover(isPresented: $showsHelp) {
             VStack(alignment: .leading, spacing: 10) {
-              Text("DisplayDJ Lite").font(.headline)
-              Text("版本 \(LiteIdentity.version)").font(.caption).foregroundStyle(.secondary)
-              Divider()
-              Text("内建屏调节原生背光，支持的外屏通过 DDC 调节硬件亮度。Lite 仅支持硬件亮度调节；如需软件调光，请使用 DisplayDJ 完整版。")
-              Text(isPreview ? "当前示例全部虚构。操作只改变模拟数据，不代表真实连接结果。" :
-                "断开后，窗口会移到其他在线屏幕；这不等于关闭显示器电源，也不会切换它的输入源。")
-              Text(isPreview ? "关闭演示后，模拟数据会重置，不写入真实恢复记录。" : "退出前会恢复并确认外屏；失败会取消退出并保留记录。卸载或覆盖安装前请先恢复并退出。")
-              if !isPreview {
-                Text("断开前会启动退出恢复保护。主界面异常结束后，恢复子进程会尝试重新连接并结束；若仍无画面，请重新接线、在系统设置中检测，必要时重启 Mac。")
+              VStack(alignment: .leading, spacing: 2) {
+                Text("DisplayDJ Lite").font(.headline)
+                Text("版本 \(LiteIdentity.version)").font(.caption).foregroundStyle(.secondary)
               }
-              Text("内建屏、镜像屏及最后一块在线屏幕受到保护。")
-              DiagnosticExportButton(product: .lite, version: LiteIdentity.version,
-                store: FileDisplayConnectionRecordStore(fileURL: LiteIdentity.recordURL()), simulated: isPreview)
+              Divider()
+              VStack(alignment: .leading, spacing: 6) {
+                if isPreview {
+                  Text("当前为模拟演示，仅改动内存示例数据，关闭后重置。")
+                } else {
+                  Text("仅调节硬件亮度（内建背光 / 外屏 DDC）；需要软件调光请用完整版。")
+                  Text("断开外屏不会关闭电源，退出前会提示恢复。")
+                }
+              }
+              .font(.system(size: 12))
+              .foregroundStyle(.secondary)
+              .fixedSize(horizontal: false, vertical: true)
               Divider()
               UpdateSectionView(manager: model.updateManager, compact: true)
+              DiagnosticExportButton(product: .lite, version: LiteIdentity.version,
+                store: FileDisplayConnectionRecordStore(fileURL: LiteIdentity.recordURL()), simulated: isPreview)
               if !isPreview {
-                Link("恢复、覆盖安装与卸载说明", destination: URL(string: "https://github.com/hellowmq/displaydj/blob/master/docs/LITE-RECOVERY.md")!)
+                Link("恢复与卸载说明", destination: URL(string: "https://github.com/hellowmq/displaydj/blob/master/docs/LITE-RECOVERY.md")!)
+                  .font(.system(size: 12))
               }
-            }.font(.callout).padding(18).frame(width: 280)
+            }.padding(14).frame(width: 260, alignment: .leading)
           }
         Spacer()
         Button("退出", action: quit)
