@@ -1,0 +1,6 @@
+{
+  "name": "displaydj-review",
+  "displayName": "DisplayDJ Delivery Review",
+  "version": "1.0.0",
+  "description": "Pre-delivery read-only reviewer subagent for DisplayDJ (Full, Lite, CLI, HTTP) checking product boundaries, actionable UI copy, hardware safety, contracts, and test integrity."
+}
